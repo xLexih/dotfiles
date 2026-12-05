@@ -40,7 +40,7 @@
     # locked nixpkgs, and following would rebuild tg_owt + AyuGram (~2800
     # objects) from source on every nixpkgs bump.
     ayugram-desktop.url = "github:ndfined-crp/ayugram-desktop";
-    otrust.url = "git+https://github.com/othings/otrust.git";
+    otrust.url = "git+ssh://git@github.com/othings/otrust.git";
   };
 
   outputs = {
