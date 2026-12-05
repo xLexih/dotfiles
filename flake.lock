@@ -403,11 +403,11 @@
         "rev": "cc9abb9270a9466b2cc1b42bc52450d08449fff8",
         "revCount": 620,
         "type": "git",
-        "url": "https://github.com/othings/otrust.git"
+        "url": "ssh://git@github.com/othings/otrust.git"
       },
       "original": {
         "type": "git",
-        "url": "https://github.com/othings/otrust.git"
+        "url": "ssh://git@github.com/othings/otrust.git"
       }
     },
     "root": {
