@@ -2,44 +2,64 @@ import QtQuick
 import QtQuick.Controls
 import "../asset" as Asset
 
-// Small material icon button used in the notification center header.
+// Material Symbols icon button with a themed tooltip.
 Item {
     id: root
 
     property string icon
     property string tip
     property color color: Asset.Theme.muted
-    property bool enabled: true
+    property color hoverColor: Asset.Theme.accentBright
+    // Highlights a toggle that is on (muted, snoozing, picking a time).
+    property bool active: false
+    property int size: 16
+    readonly property bool hovered: mouse.containsMouse
 
     signal clicked
 
-    implicitWidth: 24
-    implicitHeight: 24
-    opacity: enabled ? 1 : 0.35
+    implicitWidth: root.size + 8
+    implicitHeight: root.size + 8
+    opacity: root.enabled ? 1 : 0.35
 
     Text {
         anchors.centerIn: parent
         text: root.icon
+        color: root.hovered ? root.hoverColor : root.active ? Asset.Theme.accent : root.color
         font.family: Asset.Theme.iconFont
-        font.pixelSize: 16
-        color: hover.hovered ? Asset.Theme.secondaryBright : root.color
+        font.pixelSize: root.size
 
         Behavior on color {
-            ColorAnimation { duration: 120 }
+            ColorAnimation {
+                duration: Asset.Theme.fast
+            }
         }
     }
 
-    HoverHandler {
-        id: hover
-        enabled: root.enabled
-    }
-
     MouseArea {
+        id: mouse
+
         anchors.fill: parent
-        enabled: root.enabled
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()
     }
 
-    ToolTip.visible: hover.hovered
-    ToolTip.text: root.tip
+    ToolTip {
+        visible: root.hovered && root.tip !== ""
+        delay: 500
+        text: root.tip
+
+        contentItem: Text {
+            text: root.tip
+            color: Asset.Theme.text
+            font.pixelSize: Asset.Theme.fontSmall
+        }
+
+        background: Rectangle {
+            radius: Asset.Theme.radiusSmall
+            color: Asset.Theme.raised
+            border.width: 1
+            border.color: Asset.Theme.border
+        }
+    }
 }

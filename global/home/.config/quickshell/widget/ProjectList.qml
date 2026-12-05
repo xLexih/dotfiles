@@ -1,177 +1,168 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import QtQuick
-import QtQuick.Controls
 import "../asset" as Asset
 
-// Registered `project-cleanup` projects and their countdown. Flat rows on the
-// panel background; the state is colored, the name stays quiet.
+// Projects registered with `project-cleanup` and their countdown. Click a
+// row for a terminal there; hover it to postpone, pause, clean or forget.
 Column {
     id: root
 
-    property double now: Date.now() / 1000
+    spacing: 2
 
-    spacing: 6
-
-    Item {
-        width: parent.width
-        height: 18
-
-        Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Projects"
-            color: Asset.Theme.muted
-            font.pixelSize: 10
-            font.weight: Font.Medium
-            font.letterSpacing: 0.8
-        }
-
-        Text {
-            anchors.right: sortButton.left
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            text: Asset.Projects.activeCount === 0 ? "" : Asset.Projects.activeCount + " active"
-            color: Asset.Theme.muted
-            font.pixelSize: 10
-            opacity: 0.7
-        }
-
-        Text {
-            id: sortButton
-
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: Asset.Projects.sortOrder === "latest" ? "schedule" : "history"
-            color: sortHover.hovered ? Asset.Theme.secondaryBright : Asset.Theme.muted
-            font.family: Asset.Theme.iconFont
-            font.pixelSize: 14
-
-            ToolTip.visible: sortHover.hovered
-            ToolTip.text: Asset.Projects.sortOrder === "latest" ? "Sort by oldest activity" : "Sort by latest activity"
-
-            HoverHandler {
-                id: sortHover
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                anchors.margins: -4
-                onClicked: Asset.Projects.toggleSort()
-            }
-        }
+    Text {
+        visible: Asset.Projects.sorted.length === 0
+        text: Asset.Projects.error !== "" ? Asset.Projects.error : "No projects waiting for cleanup"
+        color: Asset.Projects.error !== "" ? Asset.Theme.danger : Asset.Theme.muted
+        font.pixelSize: Asset.Theme.fontBody
     }
 
+    // Keyed by path: the list is polled, and rebuilt rows would lose hover.
     Repeater {
-        model: Asset.Projects.sorted
+        model: ScriptModel {
+            values: Asset.Projects.sorted.map(project => project.path)
+        }
 
         delegate: Rectangle {
-            id: project
+            id: row
 
-            required property var modelData
+            required property string modelData
 
-            readonly property string stateText: {
-                if (modelData.state === "in_use")
-                    return "in use";
-                if (modelData.state === "due_in")
-                    return Asset.Projects.formatDuration(modelData.due_at - root.now) + " left";
-                if (modelData.state === "due")
-                    return "due";
-                return modelData.state;
-            }
-            readonly property color stateColor: modelData.state === "failed" ? Asset.Theme.danger : modelData.state === "due" ? Asset.Theme.warning : modelData.state === "in_use" ? Asset.Theme.secondary : Asset.Theme.muted
+            readonly property var project: Asset.Projects.projects.find(entry => entry.path === row.modelData) ?? { name: "", state: "missing" }
+            readonly property string status: row.project.state
+            readonly property bool paused: row.status === "paused"
+            readonly property string stateText: ({
+                    in_use: "in use",
+                    due_in: Asset.Time.duration((row.project.due_at ?? 0) * 1000 - Asset.Time.now) + " left",
+                    due: "due",
+                    paused: "paused",
+                    failed: "failed",
+                    missing: "missing"
+                })[row.status] ?? row.status
+            readonly property color stateColor: ({
+                    in_use: Asset.Theme.success,
+                    due: Asset.Theme.warning,
+                    failed: Asset.Theme.danger
+                })[row.status] ?? Asset.Theme.muted
 
             width: root.width
-            height: 28
-            radius: 6
-            color: projectHover.hovered ? Asset.Theme.hover : "transparent"
+            height: 30
+            radius: Asset.Theme.radiusSmall
+            color: rowHover.hovered ? Asset.Theme.hover : "transparent"
 
             HoverHandler {
-                id: projectHover
+                id: rowHover
             }
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: {
-                    if (modelData.state !== "missing")
-                        Asset.Projects.openTerminal(modelData.path);
-                }
+                enabled: row.status !== "missing"
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Asset.Projects.openTerminal(row.modelData)
             }
 
             Rectangle {
-                id: stateDot
+                id: dot
 
                 anchors.left: parent.left
-                anchors.leftMargin: 6
+                anchors.leftMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                width: 6
-                height: 6
-                radius: 3
-                color: project.stateColor
+                width: 7
+                height: 7
+                radius: 4
+                color: row.status === "in_use" ? Asset.Theme.success : "transparent"
+                border.width: 1.5
+                border.color: row.stateColor
             }
 
             Text {
-                anchors.left: stateDot.right
-                anchors.leftMargin: 8
+                anchors.left: dot.right
+                anchors.leftMargin: 10
+                anchors.right: trailing.left
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - stateLabel.width - cleanButton.width - 44
-                text: modelData.name
-                color: Asset.Theme.text
-                font.pixelSize: 11
+                text: row.project.name
+                color: row.paused ? Asset.Theme.muted : Asset.Theme.text
+                font.pixelSize: Asset.Theme.fontBody
                 elide: Text.ElideRight
             }
 
-            Text {
-                id: stateLabel
-
-                anchors.right: cleanButton.left
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                text: project.stateText
-                color: project.stateColor
-                font.pixelSize: 10
-            }
-
-            Text {
-                id: cleanButton
+            Item {
+                id: trailing
 
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
-                text: "mop"
-                color: cleanHover.hovered ? Asset.Theme.secondaryBright : Asset.Theme.muted
-                font.family: Asset.Theme.iconFont
-                font.pixelSize: 13
+                width: rowHover.hovered ? buttons.implicitWidth : label.implicitWidth
+                height: parent.height
 
-                ToolTip.visible: cleanHover.hovered
-                ToolTip.text: "Clean now (stop containers, run cleanup)"
+                Row {
+                    id: label
 
-                HoverHandler {
-                    id: cleanHover
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !rowHover.hovered
+                    spacing: 3
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: row.paused
+                        text: "pause"
+                        color: Asset.Theme.muted
+                        font.family: Asset.Theme.iconFont
+                        font.pixelSize: 12
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.stateText
+                        color: row.stateColor
+                        font.pixelSize: Asset.Theme.fontSmall
+                    }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    onClicked: Asset.Projects.cleanNow(modelData.path)
+                Row {
+                    id: buttons
+
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: rowHover.hovered
+
+                    IconButton {
+                        visible: row.status !== "in_use" && row.status !== "missing"
+                        icon: "snooze"
+                        tip: "Postpone: restart the " + row.project.delay + " countdown"
+                        size: 14
+                        onClicked: Asset.Projects.run("postpone", row.modelData)
+                    }
+
+                    IconButton {
+                        visible: row.status !== "missing"
+                        icon: row.paused ? "play_circle" : "pause_circle"
+                        tip: row.paused ? "Resume automatic cleanup" : "Pause automatic cleanup"
+                        active: row.paused
+                        size: 14
+                        onClicked: Asset.Projects.run(row.paused ? "resume" : "pause", row.modelData)
+                    }
+
+                    IconButton {
+                        visible: row.status !== "missing"
+                        icon: "mop"
+                        tip: "Clean now"
+                        size: 14
+                        onClicked: Asset.Projects.run("now", row.modelData)
+                    }
+
+                    IconButton {
+                        icon: "close"
+                        tip: "Forget (the .envrc registers it again)"
+                        hoverColor: Asset.Theme.danger
+                        size: 14
+                        onClicked: Asset.Projects.run("forget", row.modelData)
+                    }
                 }
             }
         }
-    }
-
-    Text {
-        width: parent.width
-        visible: Asset.Projects.projects.length === 0
-        text: "No registered projects"
-        color: Asset.Theme.muted
-        font.pixelSize: 10
-    }
-
-    Text {
-        width: parent.width
-        visible: Asset.Projects.error !== ""
-        text: Asset.Projects.error
-        color: Asset.Theme.danger
-        font.pixelSize: 10
     }
 }

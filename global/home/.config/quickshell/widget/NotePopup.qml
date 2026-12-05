@@ -1,74 +1,63 @@
+pragma ComponentBehavior: Bound
+
 import Quickshell
 import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import "../asset" as Asset
 
+// Scratch note in a floating window, opened by the bottom-right dot. It is
+// saved to ~/.local/state/quickshell/note.md on Ctrl+S and when the window
+// closes. Ctrl+= and Ctrl+- change the font size; the label in the corner
+// toggles Markdown rendering.
 Item {
     id: root
 
-    readonly property string filePath: "/tmp/note.md"
     property bool active: false
 
     function toggle() {
-        if (root.active) {
-            windowLoader.item.save()
-        } else {
-            root.active = true
-        }
+        if (root.active)
+            loader.item.save();
+        root.active = !root.active;
     }
 
     Loader {
-        id: windowLoader
+        id: loader
+
         active: root.active
-        sourceComponent: noteWindowComponent
-    }
 
-    Component {
-        id: noteWindowComponent
-
-        FloatingWindow {
+        sourceComponent: FloatingWindow {
             id: popup
+
+            property int fontSize: 12
+            property bool markdown: false
+
+            function save() {
+                file.setText(noteArea.text);
+            }
 
             title: "Notes"
             implicitWidth: 320
             implicitHeight: 400
-            color: Asset.Theme.surface
+            color: Asset.Theme.raised
             visible: true
 
             onVisibleChanged: {
                 if (!visible) {
-                    popup.save()
+                    popup.save();
+                    root.active = false;
                 }
             }
 
-            function save() {
-                saveProc.command = ["sh", "-c", "printf '%s' \"$1\" > " + root.filePath, "sh", noteArea.text]
-                saveProc.running = true
-            }
-
-            FileView {
-                id: fileView
-                path: root.filePath
-                preload: true
-                blockLoading: true
-                blockAllReads: true
+            Asset.StateFile {
+                id: file
+                name: "note.md"
             }
 
             Component.onCompleted: {
-                noteArea.text = fileView.text()
-                noteArea.cursorPosition = noteArea.length
-                noteArea.forceActiveFocus()
-            }
-
-            property int fontSize: 12
-            property bool markdownMode: false
-
-            Process {
-                id: saveProc
-                onExited: {
-                    if (!popup.visible) root.active = false
-                }
+                noteArea.text = file.text();
+                noteArea.cursorPosition = noteArea.length;
+                noteArea.forceActiveFocus();
             }
 
             Shortcut {
@@ -98,42 +87,42 @@ Item {
                     Text {
                         text: "Notes"
                         color: Asset.Theme.accent
-                        font.pixelSize: 13
+                        font.pixelSize: Asset.Theme.fontHeading
                         font.weight: Font.Bold
                     }
 
                     Text {
                         anchors.right: parent.right
-                        text: popup.markdownMode ? "md" : "txt"
+                        text: popup.markdown ? "md" : "txt"
                         color: Asset.Theme.muted
-                        font.pixelSize: 11
-                        opacity: 0.7
+                        font.pixelSize: Asset.Theme.fontBody
 
                         TapHandler {
-                            onTapped: popup.markdownMode = !popup.markdownMode
+                            onTapped: popup.markdown = !popup.markdown
                         }
                     }
                 }
 
                 Flickable {
                     width: parent.width
-                    height: parent.height - 26
+                    height: parent.height - 22
                     contentHeight: noteArea.implicitHeight
                     clip: true
                     flickableDirection: Flickable.VerticalFlick
 
                     ScrollBar.vertical: ScrollBar {
-                        id: noteScrollBar
+                        id: scrollBar
 
                         contentItem: Rectangle {
                             implicitWidth: 5
                             radius: 3
-                            color: noteScrollBar.hovered || noteScrollBar.pressed ? Asset.Theme.accent : Asset.Theme.border
+                            color: scrollBar.hovered || scrollBar.pressed ? Asset.Theme.accent : Asset.Theme.border
                         }
                     }
 
                     TextEdit {
                         id: noteArea
+
                         width: parent.width
                         color: Asset.Theme.text
                         selectedTextColor: Asset.Theme.selectionText
@@ -142,7 +131,7 @@ Item {
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         focus: true
-                        textFormat: popup.markdownMode ? TextEdit.MarkdownText : TextEdit.PlainText
+                        textFormat: popup.markdown ? TextEdit.MarkdownText : TextEdit.PlainText
                     }
                 }
             }

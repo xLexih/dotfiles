@@ -18,8 +18,14 @@ compaction:
   thresholdPercent: 35
   idleEnabled: true
   handoffSaveToDisk: true
+  # `remote` first: provider-native server compaction (Anthropic
+  # compact-2026-09-04 beta on Opus/Sonnet 4.6+ and 5-series) runs when the
+  # model and endpoint qualify; it falls through on GLM/OpenBroker routes,
+  # where the local methods below do the work. Doc defaults minus `handoff`
+  # demoted below `soft` — its doc would otherwise run before them.
   methodOrder:
-    - shake
+    - remote
+    - snapcompact
     - soft
     - handoff
 memory:

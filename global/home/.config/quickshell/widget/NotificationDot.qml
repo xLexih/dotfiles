@@ -2,57 +2,65 @@ import Quickshell
 import QtQuick
 import "../asset" as Asset
 
-// Orange dot in the top-right corner. It pulses while notifications are
-// unread and opens the center for the screen it sits on.
+// Dot in the top-right corner of the frame. It pulses orange while
+// notifications are unread or a reminder is due, and opens the center on the
+// screen it sits on.
 Item {
     id: root
 
     required property string screenName
     required property var tooltip
 
-    readonly property bool unread: Asset.Notifications.hasUnread
-    readonly property bool any: Asset.Notifications.count > 0
+    readonly property bool attention: Asset.Notifications.unreadCount > 0 || Asset.Reminders.dueCount > 0
     readonly property bool openHere: Asset.Notifications.open && Asset.Notifications.openScreen === root.screenName
     readonly property int tooltipEdge: Edges.Left
     readonly property string tooltipText: {
+        const parts = [];
         if (Asset.Notifications.dnd)
-            return "Do not disturb";
-        if (Asset.Notifications.count === 0)
-            return "Notifications";
-        const unread = Asset.Notifications.unreadCount;
-        return Asset.Notifications.count + (Asset.Notifications.count === 1 ? " notification" : " notifications") + (unread > 0 ? ", " + unread + " unread" : "");
+            parts.push("Do not disturb");
+        if (Asset.Notifications.unreadCount > 0)
+            parts.push(Asset.Notifications.unreadCount + " unread");
+        else if (Asset.Notifications.count > 0)
+            parts.push(Asset.Notifications.count + (Asset.Notifications.count === 1 ? " notification" : " notifications"));
+        if (Asset.Reminders.dueCount > 0)
+            parts.push(Asset.Reminders.dueCount + " reminder" + (Asset.Reminders.dueCount === 1 ? "" : "s") + " due");
+        return parts.length > 0 ? parts.join(", ") : "Notifications";
     }
-
-    property bool pulse: false
 
     implicitWidth: 20
     implicitHeight: 20
 
-    Timer {
-        interval: 600
-        repeat: true
-        running: root.unread
-        onTriggered: root.pulse = !root.pulse
-    }
-
     Rectangle {
+        id: dot
+
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 2
         width: 8
         height: 8
         radius: 4
-        color: Asset.Notifications.dnd ? Asset.Theme.muted : root.unread ? (root.pulse ? Asset.Theme.attentionBright : Asset.Theme.attention) : root.any || root.openHere ? Asset.Theme.attention : Asset.Theme.muted
-        opacity: root.any || root.openHere || root.unread ? 1 : 0.35
+        color: root.attention ? Asset.Theme.attention : Asset.Notifications.dnd ? Asset.Theme.muted : root.openHere || Asset.Notifications.count > 0 ? Asset.Theme.accent : Asset.Theme.muted
+        opacity: root.attention || root.openHere || Asset.Notifications.count > 0 ? 1 : 0.4
 
-        Behavior on color {
-            ColorAnimation { duration: 140 }
+        SequentialAnimation on color {
+            running: root.attention && !Asset.Notifications.dnd
+            loops: Animation.Infinite
+
+            ColorAnimation {
+                to: Asset.Theme.attentionBright
+                duration: 600
+            }
+            ColorAnimation {
+                to: Asset.Theme.attention
+                duration: 600
+            }
         }
     }
 
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: Asset.Notifications.toggleOn(root.screenName)
         onContainsMouseChanged: containsMouse ? root.tooltip.show(root) : root.tooltip.hide(root)
     }

@@ -9,7 +9,7 @@ Item {
     required property var tooltip
     property string icon
     property string tooltipText
-    property color color: Asset.Theme.secondary
+    property color color: Asset.Theme.accent
     property real wheelDelta: 0
 
     signal clicked(int button)
@@ -21,7 +21,7 @@ Item {
     Text {
         anchors.centerIn: parent
         text: root.icon
-        color: mouse.containsMouse ? Asset.Theme.secondaryBright : root.color
+        color: mouse.containsMouse ? Asset.Theme.accentBright : root.color
         font.family: Asset.Theme.iconFont
         font.pixelSize: 18
 

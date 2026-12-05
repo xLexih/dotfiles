@@ -41,6 +41,9 @@
     pkgs.qt6.qtbase
   ];
 
+  # Shown before media keys in the keybind sheet; "Fn + " where they sit on the Fn layer.
+  dotfiles.vars."hypr.mediaKeys" = lib.mkDefault "";
+
   documentation.man.cache.enable = true;
   documentation.dev.enable = true;
 

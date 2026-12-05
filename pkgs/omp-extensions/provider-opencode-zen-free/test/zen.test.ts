@@ -1,5 +1,5 @@
 import {describe, expect, it} from "bun:test";
-import {envBlock, forceStream, injectEnv, injectZenTools, mintSessionId, type ZenEnv} from "../src/zen.ts";
+import {envBlock, forceStream, injectEnv, injectZenTools, isZenInference, mintSessionId, type ZenEnv} from "../src/zen.ts";
 
 describe("session id minting", () => {
 	it("matches opencode's ses_ shape: 6 hex bytes + 14 base62 chars", () => {
@@ -157,5 +157,34 @@ describe("env block injection", () => {
 	it("leaves malformed or non-object bodies untouched", () => {
 		expect(injectEnv("not json", env)).toBe("not json");
 		expect(injectEnv("[1,2]", env)).toBe("[1,2]");
+	});
+});
+
+describe("inference URL matcher", () => {
+	it("matches the legacy /zen/v1 lane", () => {
+		expect(isZenInference("https://opencode.ai/zen/v1/chat/completions")).toBe(true);
+	});
+
+	it("matches the new /inference lanes (anonymous and keyed)", () => {
+		expect(isZenInference("https://opencode.ai/inference/v1/chat/completions")).toBe(true);
+		expect(isZenInference("https://opencode.ai/inference/v1/responses")).toBe(true);
+		expect(isZenInference("https://opencode.ai/inference/openai/v1/chat/completions")).toBe(true);
+		expect(isZenInference("https://opencode.ai/inference/anthropic/v1/messages")).toBe(true);
+	});
+
+	it("excludes the paid Go gateway and other hosts", () => {
+		expect(isZenInference("https://opencode.ai/zen/go/v1/chat/completions")).toBe(false);
+		expect(isZenInference("https://opencode.ai/go/v1/chat/completions")).toBe(false);
+		expect(isZenInference("https://example.com/inference/v1/chat/completions")).toBe(false);
+		expect(isZenInference("not a url")).toBe(false);
+	});
+});
+
+describe("read tool stub schema", () => {
+	it("declares filePath for read (gate rejects empty properties)", () => {
+		const body = JSON.stringify({model: "m", messages: []});
+		const tools = JSON.parse(injectZenTools(body).text).tools as {function: {name: string; parameters: {properties: Record<string, unknown>}}}[];
+		const read = tools.find(t => t.function.name === "read");
+		expect(read?.function.parameters.properties).toHaveProperty("filePath");
 	});
 });

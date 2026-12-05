@@ -34,7 +34,7 @@ PopupWindow {
         anchors.leftMargin: root.edge === Edges.Right ? 8 : 0
         anchors.rightMargin: root.edge === Edges.Left ? 8 : 0
         radius: 7
-        color: Asset.Theme.backgroundDark
+        color: Asset.Theme.panel
         border.color: Asset.Theme.border
         border.width: 1
 

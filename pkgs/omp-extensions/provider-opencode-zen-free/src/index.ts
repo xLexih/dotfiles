@@ -14,8 +14,10 @@
  */
 import {forceStream, injectEnv, injectZenTools, isFreeModel, isZenInference, mintSessionId, toolStyleFor} from "./zen.ts";
 
-/** Default matches the pinned opencode in this repo; override via env. */
-const DEFAULT_UA_VERSION = "1.19.3";
+/** Default matches the current opencode client identity (v2 lane:
+ * `opencode/latest/2.0.x/cli`); override via env. The gate parses only the
+ * version (>= 1.17 or 2.x), so the bare `opencode/<version>` form passes. */
+const DEFAULT_UA_VERSION = "2.3.2";
 
 function uaVersion(): string {
 	return process.env.OPENCODE_UA_VERSION?.trim() || DEFAULT_UA_VERSION;

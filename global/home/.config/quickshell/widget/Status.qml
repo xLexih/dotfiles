@@ -75,7 +75,7 @@ Column {
         visible: root.sink !== null
         tooltip: root.tooltip
         icon: muted ? "volume_off" : volume < 0.01 ? "volume_mute" : volume < 0.5 ? "volume_down" : "volume_up"
-        color: muted ? Asset.Theme.muted : Asset.Theme.secondary
+        color: muted ? Asset.Theme.muted : Asset.Theme.accent
         tooltipText: (root.sink?.description || "Volume") + ": " + Math.round(volume * 100) + "%" + (muted ? ", muted" : "")
         onClicked: button => {
             if (button === Qt.LeftButton)
@@ -101,7 +101,7 @@ Column {
 
         tooltip: root.tooltip
         icon: root.wired ? "lan" : root.wifi ? (strength >= 0.66 ? "wifi" : strength >= 0.33 ? "wifi_2_bar" : "wifi_1_bar") : Networking.wifiEnabled ? "signal_wifi_bad" : "wifi_off"
-        color: !root.wired && !root.wifi ? Asset.Theme.muted : limited ? Asset.Theme.warning : Asset.Theme.secondary
+        color: !root.wired && !root.wifi ? Asset.Theme.muted : limited ? Asset.Theme.warning : Asset.Theme.accent
         tooltipText: root.wired ? "Ethernet (" + root.wired.name + ")" : root.wifi ? root.wifi.name + " " + Math.round(strength * 100) + "%" : Networking.wifiEnabled ? "Disconnected" : "Wi-Fi off"
         onClicked: button => {
             if (button === Qt.RightButton)
@@ -135,7 +135,7 @@ Column {
                 return "battery_charging_full";
             return level >= 0.95 ? "battery_full" : "battery_" + Math.min(6, Math.floor(level * 7)) + "_bar";
         }
-        color: hasBattery && !charging && level < 0.15 ? Asset.Theme.danger : saving ? Asset.Theme.accentAlt : Asset.Theme.secondary
+        color: hasBattery && !charging && level < 0.15 ? Asset.Theme.danger : saving ? Asset.Theme.accentAlt : Asset.Theme.accent
         tooltipText: {
             const profile = "Power profile: " + root.profileName;
             if (!hasBattery)

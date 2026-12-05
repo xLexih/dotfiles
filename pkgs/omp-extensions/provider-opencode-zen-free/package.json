@@ -1,6 +1,6 @@
 {
   "name": "omp-provider-opencode-zen-free",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free-tier client identity for opencode-zen models in Oh My Pi (local session mint, no external service)",
   "type": "module",
   "main": "./src/index.ts",

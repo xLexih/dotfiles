@@ -30,7 +30,7 @@ Column {
             width: 8
             height: active ? 24 : 8
             radius: 4
-            color: modelData.urgent ? Asset.Theme.danger : active ? Asset.Theme.secondary : hover.hovered ? Asset.Theme.secondaryBright : Asset.Theme.muted
+            color: modelData.urgent ? Asset.Theme.danger : active ? Asset.Theme.accent : hover.hovered ? Asset.Theme.accentBright : Asset.Theme.muted
             opacity: active || hover.hovered || modelData.urgent ? 1 : 0.55
 
             Behavior on height {

@@ -2,7 +2,8 @@ set -Eeuo pipefail
 shopt -s nullglob
 
 # One directory per project: `project` holds the delay and the path, `state`
-# the last time a process was inside it and pending | cleaned | failed.
+# the last time a process was inside it and pending | cleaned | failed |
+# paused. Paused projects are never cleaned.
 root="${XDG_STATE_HOME:-$HOME/.local/state}/project-cleanup"
 cleanup_timeout=15m
 # A missing project may sit on a disk that isn't mounted, so it is only
@@ -18,6 +19,9 @@ usage:
       list projects, their last activity and cleanup state
   project-cleanup now [DIR]      run the cleanup of the project containing DIR (default .)
   project-cleanup forget [DIR]   unregister the project containing DIR (default .)
+  project-cleanup pause [DIR]    never clean the project containing DIR until resumed
+  project-cleanup resume [DIR]   clean the project again once it is idle
+  project-cleanup postpone [DIR] restart the idle countdown of the project
   project-cleanup docker-stop    stop Compose containers whose working_dir is inside .
   project-cleanup scan           record activity and run due cleanups (the timer runs this)
 
@@ -74,7 +78,7 @@ read_state() {
   # A damaged state file counts as activity now: that delays a cleanup
   # instead of running one early.
   [[ $last =~ ^[0-9]+$ ]] || last=$EPOCHSECONDS
-  case $status in pending | cleaned | failed) ;; *) status=pending ;; esac
+  case $status in pending | cleaned | failed | paused) ;; *) status=pending ;; esac
   lasts[$1]=$last
   statuses[$1]=$status
 }
@@ -83,6 +87,13 @@ write_state() {
   printf '%s %s\n' "$2" "$3" >"$root/$1/state"
   lasts[$1]=$2
   statuses[$1]=$3
+}
+
+# Records activity on project $1 at time $2. A paused project stays paused.
+mark_seen() {
+  local status=pending
+  [ "${statuses[$1]}" != paused ] || status=paused
+  write_state "$1" "$2" "$status"
 }
 
 load_projects() {
@@ -123,6 +134,13 @@ lock() {
   mkdir -p -- "$root"
   exec {lock_fd}>"$root/lock"
   flock "$@" "$lock_fd"
+}
+
+# Takes the lock, waiting for a running scan or cleanup.
+lock_wait() {
+  lock -n && return 0
+  printf 'project-cleanup: waiting for a running cleanup\n' >&2
+  lock
 }
 
 notify() {
@@ -194,7 +212,7 @@ cmd_scan() {
   local -a due=()
   for key in "${!paths[@]}"; do
     if [ -n "${active[$key]-}" ]; then
-      write_state "$key" "$now" pending
+      mark_seen "$key" "$now"
     elif [ ! -d "${paths[$key]}" ]; then
       if ((now - ${lasts[$key]} > missing_ttl)); then
         rm -rf -- "${root:?}/$key"
@@ -212,7 +230,7 @@ cmd_scan() {
     fi
     read_state "$key"
     if [ -n "${active[$key]-}" ]; then
-      write_state "$key" "$now" pending
+      mark_seen "$key" "$now"
     elif [ "${statuses[$key]}" = pending ] && parse_delay "${delays[$key]}" && ((now - ${lasts[$key]} >= REPLY)); then
       clean "$key" auto
       ran=1
@@ -311,10 +329,7 @@ cmd_now() {
   [ "$#" -le 1 ] || die "usage: project-cleanup now [DIR]"
   find_project "${1:-.}"
   local key=$REPLY
-  if ! lock -n; then
-    printf 'project-cleanup: waiting for a running cleanup\n' >&2
-    lock
-  fi
+  lock_wait
   clean "$key" manual
 }
 
@@ -323,6 +338,30 @@ cmd_forget() {
   find_project "${1:-.}"
   rm -rf -- "${root:?}/$REPLY"
   printf 'project-cleanup: forgot %s (its .envrc registers it again if it still calls cleanup_on_idle)\n' "${paths[$REPLY]}"
+}
+
+# pause | resume | postpone [DIR]
+cmd_set_state() {
+  local action=$1 status last=$EPOCHSECONDS
+  shift
+  [ "$#" -le 1 ] || die "usage: project-cleanup $action [DIR]"
+  find_project "${1:-.}"
+  local key=$REPLY
+  lock_wait
+  read_state "$key"
+  case $action in
+    pause)
+      status=paused
+      last=${lasts[$key]}
+      ;;
+    resume) status=pending ;;
+    postpone)
+      status=pending
+      [ "${statuses[$key]}" != paused ] || status=paused
+      ;;
+  esac
+  write_state "$key" "$last" "$status"
+  printf 'project-cleanup: %s is %s\n' "${paths[$key]}" "$status"
 }
 
 # Called by cleanup_on_idle (direnvrc) on every load of the .envrc.
@@ -345,7 +384,8 @@ cmd_register() {
     printf '%s\n%s\n' "$2" "$path" >"$root/$key/project.tmp"
     mv -f -- "$root/$key/project.tmp" "$root/$key/project"
   fi
-  write_state "$key" "$EPOCHSECONDS" pending
+  read_state "$key"
+  mark_seen "$key" "$EPOCHSECONDS"
 }
 
 cmd_docker_stop() {
@@ -380,6 +420,7 @@ case "$command" in
     ;;
   now) cmd_now "$@" ;;
   forget) cmd_forget "$@" ;;
+  pause | resume | postpone) cmd_set_state "$command" "$@" ;;
   docker-stop) cmd_docker_stop "$@" ;;
   register) cmd_register "$@" ;;
   help | --help | -h) usage ;;

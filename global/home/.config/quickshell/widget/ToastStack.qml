@@ -2,30 +2,31 @@ pragma ComponentBehavior: Bound
 
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Services.Notifications
 import Quickshell.Wayland
-import Quickshell.Widgets
 import QtQuick
 import "../asset" as Asset
 
-// Short-lived popups in the top-right corner of the focused monitor. The
-// notification center keeps the tracked copy; a toast only shows and expires.
+// Popups in the top-right corner of the focused monitor. A toast leaves after
+// 3 s; the bar along its bottom drains meanwhile and stops while the pointer
+// is on it. Clicking hides it (the center keeps it). Critical and resident
+// notifications stay until hidden.
 PanelWindow {
     id: root
 
     required property var shellScreen
 
     readonly property bool focused: Hyprland.focusedMonitor?.name === root.shellScreen.name
-    readonly property var toasts: Asset.Notifications.toasts
+    // Thinner than the center's frame: toasts are small and stack up.
+    readonly property int frame: 2
 
     screen: root.shellScreen
-    visible: root.focused && root.toasts.length > 0
+    visible: root.focused && Asset.Notifications.toasts.length > 0
     color: "transparent"
     exclusiveZone: 0
     exclusionMode: ExclusionMode.Ignore
     focusable: false
     implicitWidth: 360
-    implicitHeight: Math.min(column.implicitHeight, root.shellScreen.height * 0.6)
+    implicitHeight: Math.min(column.implicitHeight + 16, root.shellScreen.height * 0.7)
 
     anchors {
         top: true
@@ -33,13 +34,16 @@ PanelWindow {
     }
 
     margins {
-        top: Asset.Theme.outlineThickness + 22
-        right: Asset.Theme.outlineThickness + 8
+        top: Asset.Theme.outline + 18
+        right: Asset.Theme.outline + 8
     }
 
     WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell-toast"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    mask: Region { item: column }
+    mask: Region {
+        item: column
+    }
 
     Column {
         id: column
@@ -47,128 +51,115 @@ PanelWindow {
         width: parent.width
         spacing: 8
 
+        add: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Asset.Theme.normal
+            }
+            NumberAnimation {
+                property: "x"
+                from: 40
+                to: 0
+                duration: Asset.Theme.normal
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        move: Transition {
+            NumberAnimation {
+                property: "y"
+                duration: Asset.Theme.normal
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        // ScriptModel keeps existing toasts (and their countdowns) when the
+        // list changes; a plain array would rebuild every delegate.
         Repeater {
-            model: root.toasts
+            model: ScriptModel {
+                values: Asset.Notifications.toasts
+            }
 
             delegate: Rectangle {
                 id: toast
 
                 required property var modelData
 
-                readonly property var n: toast.modelData
-                readonly property int timeoutMs: {
-                    if (toast.n.resident || toast.n.urgency === NotificationUrgency.Critical)
-                        return 0;
-                    const timeout = toast.n.expireTimeout;
-                    return (timeout > 0 ? timeout : 6) * 1000;
-                }
-                readonly property string iconSource: {
-                    const icon = toast.n.appIcon ?? "";
-                    if (!icon)
-                        return "";
-                    if (icon.startsWith("/"))
-                        return "file://" + icon;
-                    return Quickshell.iconPath(icon, true);
-                }
+                readonly property bool sticky: modelData?.resident || Asset.Notifications.isCritical(modelData)
+                property real remaining: 1
 
                 width: column.width
-                implicitHeight: toastContent.implicitHeight + 20
-                radius: 10
-                color: Asset.Theme.backgroundDark
+                height: view.implicitHeight + 28 + root.frame * 2
+                radius: Asset.Theme.innerRadius + root.frame
+                color: Asset.Notifications.isCritical(modelData) ? Asset.Theme.danger : Asset.Theme.frame
+
+                Rectangle {
+                    id: inner
+
+                    anchors.fill: parent
+                    anchors.margins: root.frame
+                    radius: Asset.Theme.innerRadius
+                    color: Asset.Theme.panel
+                }
+
+                NumberAnimation on remaining {
+                    from: 1
+                    to: 0
+                    duration: 3000
+                    running: !toast.sticky
+                    paused: running && (hover.hovered || view.picking)
+                    onFinished: Asset.Notifications.hideToast(toast.modelData)
+                }
 
                 HoverHandler {
                     id: hover
                 }
 
-                Timer {
-                    interval: toast.timeoutMs
-                    running: toast.timeoutMs > 0 && !hover.hovered
-                    onTriggered: Asset.Notifications.expireToast(toast.n)
-                }
-
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        Asset.Notifications.invoke(toast.n);
-                        Asset.Notifications.expireToast(toast.n);
-                    }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Asset.Notifications.hideToast(toast.modelData)
                 }
 
-                Column {
-                    id: toastContent
+                NotificationView {
+                    id: view
 
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 10
-                    spacing: 4
+                    anchors.left: inner.left
+                    anchors.right: inner.right
+                    anchors.top: inner.top
+                    anchors.margins: 12
+                    notification: toast.modelData
+                    hovered: hover.hovered
+                }
 
-                    Item {
-                        width: parent.width
-                        height: 18
+                // Countdown: a pill inside the bottom padding.
+                Rectangle {
+                    id: track
 
-                        IconImage {
-                            id: toastIcon
+                    anchors.left: inner.left
+                    anchors.right: inner.right
+                    anchors.bottom: inner.bottom
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    anchors.bottomMargin: 6
+                    visible: !toast.sticky
+                    height: 3
+                    radius: 1.5
+                    color: Asset.Theme.alpha(Asset.Theme.border, 0.5)
 
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 16
-                            height: 16
-                            implicitSize: 16
-                            source: toast.iconSource
-                            visible: toast.iconSource !== "" && status === Image.Ready
-                        }
+                    Rectangle {
+                        width: parent.width * toast.remaining
+                        height: parent.height
+                        radius: parent.radius
+                        color: hover.hovered ? Asset.Theme.muted : Asset.Theme.accent
 
-                        Text {
-                            anchors.left: toastIcon.visible ? toastIcon.right : parent.left
-                            anchors.leftMargin: toastIcon.visible ? 6 : 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: toast.n.appName || "Notification"
-                            color: Asset.Theme.muted
-                            font.pixelSize: 10
-                        }
-
-                        Text {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "close"
-                            color: toastCloseHover.hovered ? Asset.Theme.danger : Asset.Theme.muted
-                            font.family: Asset.Theme.iconFont
-                            font.pixelSize: 13
-
-                            HoverHandler {
-                                id: toastCloseHover
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                onClicked: Asset.Notifications.expireToast(toast.n)
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: Asset.Theme.fast
                             }
                         }
-                    }
-
-                    Text {
-                        width: parent.width
-                        text: toast.n.summary || toast.n.appName || "Notification"
-                        color: Asset.Theme.text
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        width: parent.width
-                        visible: text !== ""
-                        text: Asset.Notifications.safeBody(toast.n.body)
-                        textFormat: Text.StyledText
-                        color: Asset.Theme.text
-                        font.pixelSize: 10
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
                     }
                 }
             }
