@@ -49,7 +49,7 @@ in {
     # development
     android-tools
     ani-cli
-    hid-send
+    inputs.otrust.packages.${pkgs.stdenv.hostPlatform.system}.default
 
     # kubernetes
     cilium-cli

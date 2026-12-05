@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Colors of the current theme from ~/.config/theme/theme.json, which `theme`
-// installs on every switch and rebuild. The file is watched, so the bar
+// Design tokens. Colors come from ~/.config/theme/theme.json, which `theme`
+// installs on every switch and rebuild; the file is watched, so everything
 // recolors as soon as the theme changes.
 Singleton {
     id: root
@@ -14,39 +14,58 @@ Singleton {
     readonly property var colors: adapter.colors
 
     // theme.json loads after the first evaluation; without a fallback every
-    // color logged "Unable to assign [undefined] to QColor" at startup.
-    readonly property color background: colors.bg ?? "transparent"
-    readonly property color backgroundDark: colors.bgDark ?? "transparent"
-    readonly property color backgroundDarker: colors.bgDarker ?? "transparent"
-    readonly property color surface: colors.surface ?? "transparent"
-    readonly property color border: colors.border ?? "transparent"
-    readonly property color text: colors.fg ?? "transparent"
-    readonly property color muted: colors.fgMuted ?? "transparent"
-    readonly property color accent: colors.accent ?? "transparent"
-    readonly property color accentAlt: colors.accentAlt ?? "transparent"
-    readonly property color accentBright: colors.accentBright ?? "transparent"
-    readonly property color selection: colors.selectionBg ?? "transparent"
-    readonly property color selectionText: colors.selectionFg ?? "transparent"
-    readonly property color danger: colors.red ?? "transparent"
-    readonly property color warning: colors.yellow ?? "transparent"
+    // color logs "Unable to assign [undefined] to QColor" at startup.
+    function pick(key) {
+        return root.colors[key] ?? "transparent";
+    }
+
+    readonly property color frame: pick("surface")
+    readonly property color panel: pick("bgDark")
+    readonly property color raised: pick("bg")
+    readonly property color input: pick("inputBg")
+    readonly property color hover: pick("hoverBg")
+    readonly property color border: pick("border")
+    readonly property color text: pick("fg")
+    readonly property color muted: pick("fgMuted")
+    readonly property color accent: pick("accent")
+    readonly property color accentBright: pick("accentBright")
+    readonly property color accentAlt: pick("accentAlt")
+    readonly property color accentText: pick("accentFg")
+    readonly property color link: pick("link")
+    readonly property color focus: pick("focus")
+    readonly property color selection: pick("selectionBg")
+    readonly property color selectionText: pick("selectionFg")
+    readonly property color danger: pick("red")
+    readonly property color warning: pick("yellow")
+    readonly property color success: pick("green")
+    readonly property color shadow: pick("shadow")
     // No theme has an orange role. The notification dot keeps this color so
     // it reads as "attention" on every theme, light or dark.
     readonly property color attention: "#f59e0b"
     readonly property color attentionBright: "#fbbf24"
 
-    // Hover tint for flat list rows (the center's rows sit on the panel).
-    readonly property color hover: colors.hoverBg ?? "transparent"
-
-    readonly property string iconFont: "Material Symbols Rounded"
-
-    // Screen frame
-    readonly property color primary: surface
-    readonly property color secondary: accent
-    readonly property color secondaryBright: accentBright
-    readonly property color collisionColor: "transparent"
-    readonly property int innerCornerRadius: 14
-    readonly property int outlineThickness: 5
+    // Frame geometry.
     readonly property int sidebarWidth: 28
+    readonly property int outline: 5
+    // Frame around floating panels (center, toasts): half the screen frame.
+    readonly property int frameWidth: Math.max(2, Math.round(outline / 2))
+    readonly property int innerRadius: 14
+
+    // Shape, type and motion.
+    readonly property int radius: 10
+    readonly property int radiusSmall: 6
+    readonly property int gap: 8
+    readonly property int fontSmall: 10
+    readonly property int fontBody: 11
+    readonly property int fontTitle: 12
+    readonly property int fontHeading: 13
+    readonly property string iconFont: "Material Symbols Rounded"
+    readonly property int fast: 120
+    readonly property int normal: 200
+
+    function alpha(color, value) {
+        return Qt.rgba(color.r, color.g, color.b, value);
+    }
 
     FileView {
         path: Quickshell.env("HOME") + "/.config/theme/theme.json"

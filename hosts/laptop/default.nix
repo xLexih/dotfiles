@@ -14,4 +14,7 @@
     };
     theme.default = "hexagon";
   };
+
+  # The media keys are on the Fn layer; the keybind sheet shows them as Fn + key.
+  dotfiles.vars."hypr.mediaKeys" = "Fn + ";
 }

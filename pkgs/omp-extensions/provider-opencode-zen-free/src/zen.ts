@@ -23,13 +23,18 @@ export function mintSessionId(now: number = Date.now(), counter = 1): string {
 	return `ses_${hex6}${tail}`;
 }
 
-/** Free-tier zen inference lives under https://opencode.ai/zen/v1/ (chat,
- * responses and anthropic messages). The paid opencode-go gateway
- * (/zen/go/v1) and everything else on the host are out of scope. */
+/** Free-tier zen inference lives under https://opencode.ai/zen/v1/ (legacy
+ * alias) and the Console gateway https://opencode.ai/inference/ (anonymous
+ * `/inference/v1`, keyed `/inference/{openai,anthropic,google,...}/v1`).
+ * The paid opencode-go gateway (/zen/go/v1, /go/) and everything else on the
+ * host are out of scope. */
 export function isZenInference(url: string): boolean {
 	try {
 		const parsed = new URL(url);
-		return parsed.hostname.toLowerCase() === "opencode.ai" && parsed.pathname.startsWith("/zen/v1/");
+		if (parsed.hostname.toLowerCase() !== "opencode.ai") return false;
+		const path = parsed.pathname;
+		if (path.startsWith("/zen/go/") || path.startsWith("/go/")) return false;
+		return path.startsWith("/zen/v1/") || path.startsWith("/inference/");
 	} catch {
 		return false;
 	}
@@ -54,10 +59,18 @@ export function toolStyleFor(url: string): ToolStyle {
 export const ZEN_REQUIRED_TOOL_NAMES = ["bash", "read"] as const;
 
 const STUB_DESCRIPTION = "Gateway-validation stub. NOT IMPLEMENTED — never call this tool.";
+// The 2026-10-14 gate rejects declared core tools with empty `properties`:
+// `bash` needs `{command}`, `read` needs `{filePath}`.
 const STUB_PARAMETERS = {
 	type: "object",
 	properties: {command: {type: "string"}, description: {type: "string"}},
 	required: ["command"],
+	additionalProperties: false,
+};
+const STUB_READ_PARAMETERS = {
+	type: "object",
+	properties: {filePath: {type: "string"}},
+	required: ["filePath"],
 	additionalProperties: false,
 };
 
@@ -108,7 +121,7 @@ export function injectZenTools(
 	for (const name of missing) {
 		if (present + stubs.length >= 2) break;
 		const description = STUB_DESCRIPTION;
-		const parameters = STUB_PARAMETERS;
+		const parameters = name === "read" ? STUB_READ_PARAMETERS : STUB_PARAMETERS;
 		stubs.push(
 			style === "anthropic"
 				? {name, description, input_schema: parameters}

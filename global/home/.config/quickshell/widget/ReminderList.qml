@@ -1,147 +1,195 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import QtQuick
 import QtQuick.Controls
 import "../asset" as Asset
 
-// Checklist section of the notification center.
+// Checklist rows with their alarm time, and the input that adds them. A time
+// at the end of the text sets an alarm; the line below the input shows it.
 Column {
     id: root
 
-    spacing: 6
+    spacing: 2
 
-    Item {
-        width: parent.width
-        height: 18
-
-        Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Reminders"
-            color: Asset.Theme.muted
-            font.pixelSize: 10
-            font.weight: Font.Medium
-            font.letterSpacing: 0.8
-        }
-
-        Text {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: Asset.Reminders.pending === 0 ? "" : Asset.Reminders.pending + " pending"
-            color: Asset.Theme.muted
-            font.pixelSize: 10
-            opacity: 0.7
-        }
-    }
-
+    // Keyed by id, so a row keeps its delegate while the list is saved.
     Repeater {
-        model: Asset.Reminders.items
+        model: ScriptModel {
+            values: Asset.Reminders.sorted.map(item => item.id)
+        }
 
-        delegate: Item {
-            required property var modelData
+        delegate: Rectangle {
+            id: row
+
+            required property string modelData
+
+            readonly property var item: Asset.Reminders.items.find(entry => entry.id === row.modelData) ?? { text: "", due: 0 }
+            readonly property bool due: !item.done && item.fired
+            property bool picking: false
 
             width: root.width
-            height: 24
-
-            Rectangle {
-                anchors.fill: parent
-                radius: 6
-                color: rowHover.hovered ? Asset.Theme.hover : "transparent"
-            }
+            height: line.height + (row.picking ? chips.height + 6 : 0) + 8
+            radius: Asset.Theme.radiusSmall
+            color: row.due ? Asset.Theme.alpha(Asset.Theme.attention, 0.12) : rowHover.hovered ? Asset.Theme.hover : "transparent"
 
             HoverHandler {
                 id: rowHover
             }
 
-            Text {
-                id: checkbox
+            Item {
+                id: line
 
                 anchors.left: parent.left
-                anchors.leftMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.done ? "check_box" : "check_box_outline_blank"
-                color: modelData.done ? Asset.Theme.muted : Asset.Theme.secondary
-                font.family: Asset.Theme.iconFont
-                font.pixelSize: 15
-
-                ToolTip.visible: checkHover.hovered
-                ToolTip.text: modelData.done ? "Mark as pending" : "Mark as done"
-
-                HoverHandler {
-                    id: checkHover
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    onClicked: Asset.Reminders.toggle(modelData.id)
-                }
-            }
-
-            Text {
-                anchors.left: checkbox.right
-                anchors.leftMargin: 8
-                anchors.right: removeButton.left
-                anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.text
-                color: modelData.done ? Asset.Theme.muted : Asset.Theme.text
-                font.pixelSize: 11
-                font.strikeout: modelData.done
-                elide: Text.ElideRight
-            }
-
-            Text {
-                id: removeButton
-
                 anchors.right: parent.right
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                text: "close"
-                color: removeHover.hovered ? Asset.Theme.danger : "transparent"
-                font.family: Asset.Theme.iconFont
-                font.pixelSize: 13
+                anchors.top: parent.top
+                anchors.topMargin: 4
+                height: 22
 
-                ToolTip.visible: removeHover.hovered
-                ToolTip.text: "Remove reminder"
+                IconButton {
+                    id: check
 
-                HoverHandler {
-                    id: removeHover
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: row.item.done ? "check_circle" : "radio_button_unchecked"
+                    tip: row.item.done ? "Mark as pending" : "Done"
+                    color: row.due ? Asset.Theme.attention : row.item.done ? Asset.Theme.muted : Asset.Theme.accent
+                    onClicked: Asset.Reminders.toggle(row.modelData)
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    onClicked: Asset.Reminders.remove(modelData.id)
+                Text {
+                    anchors.left: check.right
+                    anchors.leftMargin: 4
+                    anchors.right: trailing.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.item.text
+                    color: row.item.done ? Asset.Theme.muted : Asset.Theme.text
+                    font.pixelSize: Asset.Theme.fontBody
+                    font.strikeout: row.item.done
+                    elide: Text.ElideRight
+                }
+
+                Item {
+                    id: trailing
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: rowHover.hovered ? buttons.implicitWidth : when.implicitWidth
+                    height: parent.height
+
+                    Text {
+                        id: when
+
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !rowHover.hovered
+                        text: row.item.done || !(row.item.due > 0) ? "" : row.due ? "due" : row.item.due - Asset.Time.now < 3600000 ? "in " + Asset.Time.duration(row.item.due - Asset.Time.now) : Asset.Time.clock(row.item.due)
+                        color: row.due ? Asset.Theme.attention : Asset.Theme.accent
+                        font.pixelSize: Asset.Theme.fontSmall
+                        font.weight: row.due ? Font.DemiBold : Font.Normal
+                    }
+
+                    Row {
+                        id: buttons
+
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: rowHover.hovered
+
+                        IconButton {
+                            visible: !row.item.done
+                            icon: row.item.due > 0 ? "snooze" : "alarm_add"
+                            tip: row.item.due > 0 ? "Remind me later" : "Set an alarm"
+                            active: row.picking
+                            size: 14
+                            onClicked: row.picking = !row.picking
+                        }
+
+                        IconButton {
+                            icon: "close"
+                            tip: "Remove"
+                            hoverColor: Asset.Theme.danger
+                            size: 14
+                            onClicked: Asset.Reminders.remove(row.modelData)
+                        }
+                    }
+                }
+            }
+
+            LaterChips {
+                id: chips
+
+                anchors.left: parent.left
+                anchors.leftMargin: 32
+                anchors.top: line.bottom
+                anchors.topMargin: 4
+                visible: row.picking
+                onPicked: until => {
+                    row.picking = false;
+                    Asset.Reminders.snooze(row.modelData, until);
                 }
             }
         }
     }
 
     TextField {
-        id: reminderInput
+        id: input
+
+        readonly property var parsed: Asset.Reminders.parse(input.text)
 
         width: parent.width
-        placeholderText: "Add a reminder"
+        topPadding: 6
+        bottomPadding: 6
+        leftPadding: 10
+        rightPadding: 10
+        placeholderText: "Add a reminder: call mom at 18:00"
+        placeholderTextColor: Asset.Theme.alpha(Asset.Theme.muted, 0.7)
         color: Asset.Theme.text
-        font.pixelSize: 11
-        leftPadding: 8
-        rightPadding: 8
-        topPadding: 4
-        bottomPadding: 4
+        selectionColor: Asset.Theme.selection
+        selectedTextColor: Asset.Theme.selectionText
+        font.pixelSize: Asset.Theme.fontBody
         selectByMouse: true
 
         background: Rectangle {
-            implicitHeight: 26
-            radius: 6
-            color: Asset.Theme.backgroundDarker
+            radius: Asset.Theme.radiusSmall
+            color: Asset.Theme.input
             border.width: 1
-            border.color: reminderInput.activeFocus ? Asset.Theme.accent : Asset.Theme.border
+            border.color: input.activeFocus ? Asset.Theme.focus : Asset.Theme.border
         }
 
         onAccepted: {
-            Asset.Reminders.add(reminderInput.text);
-            reminderInput.text = "";
+            Asset.Reminders.add(input.text);
+            input.text = "";
+        }
+        Keys.onEscapePressed: event => {
+            if (input.text === "") {
+                event.accepted = false;
+                return;
+            }
+            input.text = "";
+        }
+    }
+
+    Row {
+        visible: input.parsed.due > 0
+        leftPadding: 10
+        topPadding: 2
+        spacing: 4
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "alarm"
+            color: Asset.Theme.accent
+            font.family: Asset.Theme.iconFont
+            font.pixelSize: 12
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Asset.Time.clock(input.parsed.due) + "  ·  " + input.parsed.text
+            color: Asset.Theme.accent
+            font.pixelSize: Asset.Theme.fontSmall
         }
     }
 }

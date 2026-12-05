@@ -1,4 +1,7 @@
 singleton Theme 1.0 Theme.qml
+singleton Time 1.0 Time.qml
 singleton Notifications 1.0 Notifications.qml
 singleton Reminders 1.0 Reminders.qml
 singleton Projects 1.0 Projects.qml
+StateFile 1.0 StateFile.qml
+singleton Keybinds 1.0 Keybinds.qml

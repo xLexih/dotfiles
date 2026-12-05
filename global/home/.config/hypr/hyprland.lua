@@ -133,6 +133,75 @@ hl.workspace_rule({ workspace = "s[true]", gaps_out = { top = 42, right = 66, bo
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 
+-- Binds describe themselves for the keybind sheet (Fn + ?), which reads
+-- `hyprctl binds`. Hyprland only reports a dispatcher's name there, so every
+-- hl.dsp call is recorded, and hl.bind turns the record into the bind's
+-- description: "Section: what it does [keys as written]". A bind can still
+-- pass its own { description = "Section: text" }. Media keys get the host's
+-- prefix (dotfiles.vars."hypr.mediaKeys"): on the laptop they sit behind Fn.
+local mediaKeys = "{{hypr.mediaKeys}}"
+local dispatches = setmetatable({}, { __mode = "k" })
+local function record(namespace, prefix)
+    for name, value in pairs(namespace) do
+        if type(value) == "table" then
+            record(value, prefix .. name .. ".")
+        elseif type(value) == "function" then
+            namespace[name] = function(...)
+                local dispatcher = value(...)
+                dispatches[dispatcher] = { name = prefix .. name, arg = (...) }
+                return dispatcher
+            end
+        end
+    end
+end
+record(hl.dsp, "")
+
+local windowActions = { close = "Close", float = "Float", center = "Center", fullscreen = "Fullscreen", pseudo = "Pseudotile", cycle_next = "Cycle focus", drag = "Drag to move", pin = "Pin", kill = "Kill" }
+
+-- Section and text for a dispatch. Numbered workspaces share one text, so
+-- the sheet shows them as one row.
+local function describe(keys, dispatch)
+    local name, arg = dispatch.name, dispatch.arg
+    if keys:find("XF86") then
+        local key = keys:match("XF86(%w+)"):gsub("^Audio", ""):gsub("^Mon", ""):gsub("(%l)(%u)", "%1 %2")
+        return "Media", key:sub(1, 1) .. key:sub(2):lower()
+    end
+    if name == "exec_cmd" then return "Commands", arg end
+    if name == "focus" or name == "window.move" then
+        local workspace = type(arg) == "table" and arg.workspace
+        if not workspace then return "Windows", name == "focus" and "Focus" or "Move" end
+        local verb = name == "focus" and "Go to" or "Move window to"
+        if workspace == "e+1" then return "Workspaces", verb .. " next" end
+        if workspace == "e-1" then return "Workspaces", verb .. " previous" end
+        if tostring(workspace):find("^special") then return "Workspaces", verb .. " special workspace" end
+        return "Workspaces", verb
+    end
+    if name == "window.resize" then return "Windows", arg and "Resize" or "Drag to resize" end
+    if name == "workspace.toggle_special" then return "Workspaces", "Special workspace" end
+    if name == "layout" then return "Windows", "Layout " .. tostring(arg) end
+    if name == "dpms" then return "System", "Screen " .. tostring(type(arg) == "table" and arg.action or "toggle") end
+    if name == "exit" then return "System", "Exit Hyprland" end
+    local namespace, action = name:match("^(%w+)%.(.+)$")
+    action = action or name
+    local section = namespace == "window" and "Windows" or namespace == "workspace" and "Workspaces" or "Other"
+    return section, windowActions[action] or (action:gsub("_", " "))
+end
+
+local rawBind = hl.bind
+hl.bind = function(keys, dispatcher, flags)
+    flags = flags or {}
+    local dispatch = dispatches[dispatcher]
+    if not flags.description and dispatch then
+        local section, text = describe(keys, dispatch)
+        flags.description = section .. ": " .. text
+    end
+    if flags.description then
+        local shown = keys:find("^XF86") and mediaKeys .. keys or keys
+        flags.description = flags.description .. " [" .. shown .. "]"
+    end
+    return rawBind(keys, dispatcher, flags)
+end
+
 local function bind(keys, dispatcher, flags) hl.bind(mainMod .. " + " .. keys, dispatcher, flags) end
 bind("Q", hl.dsp.exec_cmd(terminal))
 bind("C", hl.dsp.window.close())
@@ -189,6 +258,13 @@ local mediaBinds = {
 for _, mediaBind in ipairs(mediaBinds) do hl.bind(mediaBind[1], hl.dsp.exec_cmd(mediaBind[2]), mediaBind[3]) end
 
 bind("N", hl.dsp.exec_cmd("night-light"))
+-- Quickshell center (see docs/desktop.md): open it, or toggle do not disturb.
+bind("B", hl.dsp.exec_cmd("qs ipc call center toggle"))
+bind("SHIFT + B", hl.dsp.exec_cmd("qs ipc call center dnd toggle"))
+-- Keybind sheet: Fn + ? on the laptop (its Fn sends keycode 248, see
+-- hosts/laptop/power.nix), Super + ? on keyboards without that Fn.
+hl.bind("SHIFT + code:248 + slash", hl.dsp.exec_cmd("qs ipc call keybinds toggle"))
+bind("SHIFT + slash", hl.dsp.exec_cmd("qs ipc call keybinds toggle"))
 
 bind("F", hl.dsp.window.fullscreen())
 bind("Space", hl.dsp.window.float())

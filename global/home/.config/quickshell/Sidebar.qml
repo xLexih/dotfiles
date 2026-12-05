@@ -9,7 +9,7 @@ Scope {
     id: root
 
     readonly property int sidebarWidth: Asset.Theme.sidebarWidth
-    readonly property int outlineThickness: Asset.Theme.outlineThickness
+    readonly property int outlineThickness: Asset.Theme.outline
 
     // Invisible per-screen panel that reserves space on one screen edge, so
     // tiled windows don't draw under the frame. Layer-shell reserves one edge
@@ -49,7 +49,7 @@ Scope {
             id: visualPanel
             required property var modelData
 
-            readonly property int radius: Asset.Theme.innerCornerRadius
+            readonly property int radius: Asset.Theme.innerRadius
             readonly property int contentX: root.sidebarWidth
             readonly property int contentY: root.outlineThickness
             readonly property int contentWidth: Math.max(0, width - root.sidebarWidth - root.outlineThickness)
@@ -109,7 +109,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                color: Asset.Theme.primary
+                color: Asset.Theme.frame
 
                 layer.enabled: true
                 layer.smooth: true
@@ -161,7 +161,7 @@ Scope {
                 Text {
                     anchors.centerIn: parent
                     text: Qt.formatDateTime(clock.date, "hh\nmm")
-                    color: Asset.Theme.secondary
+                    color: Asset.Theme.accent
                     font.pixelSize: 15
                     font.weight: Font.Bold
                     horizontalAlignment: Text.AlignHCenter
@@ -181,14 +181,14 @@ Scope {
 
             Widget.Status {
                 x: 0
-                anchors.bottom: gearCollision.top
+                anchors.bottom: gearSlot.top
                 anchors.bottomMargin: 10
                 tooltip: tooltip
             }
 
             // The gear switches themes: left click next, right click previous.
-            Rectangle {
-                id: gearCollision
+            Item {
+                id: gearSlot
                 readonly property string tooltipText: "Theme: " + Asset.Theme.name
 
                 x: 0
@@ -196,16 +196,13 @@ Scope {
                 width: root.sidebarWidth
                 height: root.sidebarWidth
                 clip: true
-                color: Asset.Theme.collisionColor
 
                 Widget.Gear {
                     anchors.centerIn: parent
-                    from_color: Asset.Theme.border
-                    to_color: Asset.Theme.secondaryBright
                 }
 
                 HoverHandler {
-                    onHoveredChanged: hovered ? tooltip.show(gearCollision) : tooltip.hide(gearCollision)
+                    onHoveredChanged: hovered ? tooltip.show(gearSlot) : tooltip.hide(gearSlot)
                 }
 
                 TapHandler {
@@ -214,42 +211,35 @@ Scope {
                 }
             }
 
-            Rectangle {
-                x: visualPanel.width - root.outlineThickness * 4
-                y: visualPanel.height - root.outlineThickness * 4
+            // Bottom-right dot: the scratch note.
+            Item {
+                x: visualPanel.width - width
+                y: visualPanel.height - height
                 width: root.outlineThickness * 4
                 height: root.outlineThickness * 4
-                color: Asset.Theme.collisionColor
 
                 Rectangle {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.rightMargin: 2
-                    anchors.bottomMargin: 2
+                    anchors.margins: 2
                     width: 8
                     height: 8
-                    radius: 5
-                    color: Asset.Theme.secondary
+                    radius: 4
+                    color: Asset.Theme.accent
                 }
 
                 TapHandler {
-                    id: noteTap
                     onTapped: notePopup.toggle()
                 }
             }
 
-            Rectangle {
-                x: visualPanel.width - root.outlineThickness * 4
+            Widget.NotificationDot {
+                x: visualPanel.width - width
                 y: 0
                 width: root.outlineThickness * 4
                 height: root.outlineThickness * 4
-                color: Asset.Theme.collisionColor
-
-                Widget.NotificationDot {
-                    anchors.fill: parent
-                    screenName: visualPanel.modelData.name
-                    tooltip: tooltip
-                }
+                screenName: visualPanel.modelData.name
+                tooltip: tooltip
             }
         }
     }
@@ -257,7 +247,7 @@ Scope {
     Variants {
         model: Quickshell.screens
 
-        Widget.NotificationCenter {
+        Widget.Center {
             required property var modelData
             shellScreen: modelData
         }
@@ -275,6 +265,8 @@ Scope {
     Widget.NotePopup {
         id: notePopup
     }
+
+    Widget.KeybindSheet {}
 
     // Reserve space for each side of the frame.
     EdgeReservation { edge: "left"; thickness: root.sidebarWidth }

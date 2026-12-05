@@ -30,6 +30,9 @@ next cleanup.
 | `project-cleanup status [--json]` | projects, their last activity and cleanup state; `--json` feeds the notification center |
 | `project-cleanup now [DIR]` | run the cleanup now |
 | `project-cleanup forget [DIR]` | unregister a project |
+| `project-cleanup pause [DIR]` | never clean the project until `resume` |
+| `project-cleanup resume [DIR]` | clean the project again once it is idle |
+| `project-cleanup postpone [DIR]` | restart the idle countdown |
 | `project-cleanup docker-stop` | stop the Compose containers whose project directory is inside the current one |
 
 `docker-stop` keeps the containers and their volumes; use `docker compose
