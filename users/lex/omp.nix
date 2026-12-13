@@ -40,10 +40,6 @@ in {
           type = "copy";
           text = agentsMd;
         };
-        ".config/codex/AGENTS.md" = {
-          type = "copy";
-          text = agentsMd;
-        };
         # ~/.agents/skills is shared by omp, codex and pi. humanizer runs only
         # when called by name: omp hides it via skills.manualSkills in
         # omp-behavior.yml, codex via the policy below.
