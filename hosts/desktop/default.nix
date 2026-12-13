@@ -6,6 +6,7 @@
     hardware.cpu.vendor = "amd";
     hardware.kernel.kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-bore-x86_64-v3;
     desktop.hyprland.enable = true;
+    services.avahi.enable = true;
     services.ssh.enable = true;
     performance = {
       enable = true;

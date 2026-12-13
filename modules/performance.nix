@@ -116,9 +116,6 @@ in {
 
     services.syslogd.enable = false;
 
-    # Started on demand instead of at boot.
-    services.avahi.enable =
-      lib.mkIf (!config.modules.software.sunshine.enable) (lib.mkForce false);
     systemd.services.wpa_supplicant.wantedBy = lib.mkForce [];
     systemd.services.fwupd.wantedBy = lib.mkForce [];
     systemd.sockets.fwupd.wantedBy = lib.mkForce [];

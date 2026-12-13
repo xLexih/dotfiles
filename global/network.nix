@@ -16,25 +16,7 @@
     };
   };
 
-  # Avahi answers and resolves .local names (Sunshine needs it). A second
-  # mDNS stack in resolved made lookups unreliable.
-  services.resolved = {
-    enable = true;
-    settings.Resolve.MulticastDNS = false;
-  };
-
-  services.avahi = {
-    enable = true;
-    nssmdns4 = true;
-    openFirewall = true;
-    # Publishing on by default (Sunshine announces over mDNS); the old
-    # `services.avahi.publish.{enable,userServices}` options are obsolete.
-    settings.publish = {
-      "disable-publishing" = false;
-      "disable-user-service-publishing" = false;
-      "publish-addresses" = true;
-    };
-  };
+  services.resolved.enable = true;
 
   hardware.bluetooth = {
     enable = true;
