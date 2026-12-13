@@ -187,7 +187,7 @@ in {
       environment.systemPackages = with pkgs; [
         libva
         libva-utils
-        nvtopPackages.nvidia
+        nvtop
       ];
 
       # nixpkgs loads nvidia_uvm (CUDA) at boot for the open modules. That

@@ -21,7 +21,7 @@ in {
 
     environment.systemPackages = with pkgs; [
       radeontop # GPU usage monitor
-      nvtopPackages.amd # GPU process monitor
+      nvtop # GPU process monitor
     ];
 
     # HIP programs expect ROCm under /opt/rocm.

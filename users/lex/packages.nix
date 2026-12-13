@@ -95,8 +95,8 @@ in {
 
     # java
     gradle
+    intellij-idea
     jdk
-    jetbrains.idea
     jetbrains.jdk
     jetbrains.jdk-21
     maven
