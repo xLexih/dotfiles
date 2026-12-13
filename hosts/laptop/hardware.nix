@@ -17,6 +17,7 @@
     loader = {
       systemd-boot.enable = true;
       systemd-boot.configurationLimit = 10;
+      systemd-boot.editor = false;
       efi.canTouchEfiVariables = true;
       efi.efiSysMountPoint = "/boot";
       timeout = 0; # hold space for the menu
