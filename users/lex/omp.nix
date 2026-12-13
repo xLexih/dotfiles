@@ -17,12 +17,14 @@
       meta.mainProgram = "omp";
     } ''
       # Stage OMP under XDG_CONFIG_HOME before its data/state/cache split.
-      # PI_CODING_AGENT_DIR is unset so PI_CONFIG_DIR controls the default
-      # agent directory instead of the global Pi path.
+      # PI_CODING_AGENT_DIR (pi's directory) is unset so PI_CONFIG_DIR controls
+      # the default agent directory. Natives are extracted under XDG_CACHE_HOME
+      # instead of ~/.omp.
       makeWrapper ${lib.getExe pkgs.omp} $out/bin/omp \
         --add-flags "--config ${./omp-look.yml}" \
         --add-flags "--config ${./omp-behavior.yml}" \
         --run 'export PI_CONFIG_DIR=.config/omp' \
+        --run 'export PI_NATIVES_DIR="''${XDG_CACHE_HOME:-$HOME/.cache}/omp/natives"' \
         --unset PI_CODING_AGENT_DIR \
         --set-default ONNXRUNTIME_NODE_INSTALL_CUDA skip \
         --prefix LD_LIBRARY_PATH : ${lib.getLib pkgs.stdenv.cc.cc}/lib
@@ -57,25 +59,15 @@ in {
         ".config/omp/agent/mcp.json" = {
           type = "copy";
           text = builtins.toJSON {
-            "$schema" = "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/omp/schema/mcp.json";
+            "$schema" = "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json";
             mcpServers = {
+              # Credentials (SEARXNG_URL, BRAVE_API_KEY, ...) come from the
+              # inherited environment. Listing them in `env` would pass the
+              # bare names as literal values whenever they are unset.
               reach = {
                 type = "stdio";
                 command = "reach-mcp";
                 args = ["--transport" "stdio"];
-                env = {
-                  # Optional credentials, read from the environment. Missing
-                  # vars simply leave the corresponding source unavailable;
-                  # no secrets live in this repo.
-                  SEARXNG_URL = "SEARXNG_URL";
-                  BRAVE_API_KEY = "BRAVE_API_KEY";
-                  JINA_API_KEY = "JINA_API_KEY";
-                  GH_TOKEN = "GH_TOKEN";
-                  AUTH_TOKEN = "AUTH_TOKEN";
-                  CT0 = "CT0";
-                  ZHIHU_COOKIE = "ZHIHU_COOKIE";
-                  XUEQIU_COOKIE = "XUEQIU_COOKIE";
-                };
               };
             };
           };
