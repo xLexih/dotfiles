@@ -12,7 +12,6 @@ in {
     delta
     direnv
     fastfetch
-    fzf
     jq
     kitty
     rmtrash

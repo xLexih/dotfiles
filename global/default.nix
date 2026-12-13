@@ -23,6 +23,10 @@
 
   users.defaultUserShell = pkgs.bash;
   programs.bash.completion.enable = true;
+  programs.fzf = {
+    keybindings = true;
+    fuzzyCompletion = true;
+  };
   # One password covers 15 minutes of sudo (a whole `nh os switch`); typing
   # shows stars.
   security.sudo.extraConfig = ''
