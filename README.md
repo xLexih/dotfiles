@@ -47,6 +47,7 @@ Start a new repo with `git init && nix flake init && just setup`.
 - [Desktop](docs/desktop.md): bar and keybinds
 - [Power](docs/power.md): power profiles, NVIDIA, suspend, laptop charging
 - [Project cleanup](docs/project-cleanup.md): idle cleanup for direnv projects
+- [Debt](docs/debt.md): workarounds to remove once upstream fixes land
 
 <div align="right">
 
