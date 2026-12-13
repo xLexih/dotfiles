@@ -35,6 +35,8 @@ in {
     waydroid.enable = true;
   };
 
+  modules.services.project-cleanup.enable = true;
+
   systemd.services.otrust = {
     description = "oTrust client";
     wants = ["network-online.target"];
