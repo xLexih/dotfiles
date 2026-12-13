@@ -51,6 +51,11 @@
     };
   };
 
+  services.btrfs.autoScrub = {
+    enable = true;
+    fileSystems = ["/data"];
+  };
+
   modules.hardware.graphics = {
     enable = true;
     amd.enable = true;
