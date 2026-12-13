@@ -24,7 +24,14 @@
 [merge]
     conflictstyle = zdiff3
 
+[fetch]
+    prune = true
+
+[rebase]
+    autoStash = true
+
 [diff]
+    algorithm = histogram
     colorMoved = default
 
 [alias]
