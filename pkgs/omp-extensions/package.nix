@@ -4,6 +4,9 @@
   bun,
   lib,
   stdenvNoCC,
+  # Tolerated extra scope from the pkgs/ callPackage wrappers (source inputs
+  # other packages build from, e.g. reach-mcp-src).
+  ...
 }: let
   mkExtension = dir: let
     manifest = lib.importJSON (dir + "/package.json");

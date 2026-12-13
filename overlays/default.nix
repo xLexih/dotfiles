@@ -10,7 +10,9 @@ in
     inputs.nix-vscode-extensions.overlays.default
     (final: _:
       lib.packagesFromDirectoryRecursive {
-        inherit (final) callPackage;
+        # Extra scope: flake source inputs the pkgs/ packages build from.
+        callPackage = pkgs: args:
+          final.callPackage pkgs (args // {reach-mcp-src = inputs.reach-mcp;});
         directory = ../pkgs;
       })
   ]
