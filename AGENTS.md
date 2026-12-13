@@ -13,7 +13,8 @@ writable but reset on rebuild.
 - `~/.config/omp/agent/config.yml` is user-owned (model roles) and not deployed
   from the repo. Managed omp settings live in `users/lex/omp-behavior.yml` and
   `omp-look.yml` and win over it; don't add a repo copy of config.yml.
-- omp honours `PI_CODING_AGENT_DIR` (set for pi in `global/xdg.nix`); the omp
+- omp honours `PI_CODING_AGENT_DIR` (set only by the pi wrapper in
+  `overlays/pi-coding-agent.nix`); the omp
   wrapper unsets it and sets `PI_CONFIG_DIR=.config/omp`, so omp's agent data
   lives in `~/.config/omp/agent`.
 - Checks: `nix flake check`. Apply: `sudo nixos-rebuild switch --flake .#<host>`

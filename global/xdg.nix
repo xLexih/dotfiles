@@ -28,7 +28,6 @@
     NPM_CONFIG_USERCONFIG = "$HOME/.config/npm/npmrc";
     NUGET_PACKAGES = "$HOME/.cache/nuget";
     PERF_BUILDID_DIR = "$HOME/.cache/perf";
-    PI_CODING_AGENT_DIR = "$HOME/.config/pi/agent";
     PULSE_COOKIE = "$HOME/.config/pulse/cookie";
     PYTHON_HISTORY = "$HOME/.local/state/python_history";
     RUSTUP_HOME = "$HOME/.local/share/rustup";
