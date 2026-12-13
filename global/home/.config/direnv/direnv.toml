@@ -1,0 +1,4 @@
+[global]
+hide_env_diff = true
+# The slow-load warning is red and breaks the gray; Ctrl-C still cancels.
+warn_timeout = "0s"
