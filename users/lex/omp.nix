@@ -6,6 +6,7 @@
 # not deployed from the repo and holds only what the user owns by hand: model
 # roles.
 {
+  inputs,
   lib,
   pkgs,
   ...
@@ -42,6 +43,46 @@ in {
         ".config/codex/AGENTS.md" = {
           type = "copy";
           text = agentsMd;
+        };
+        # ~/.agents/skills is shared by omp, codex and pi. humanizer runs only
+        # when called by name: omp hides it via skills.manualSkills in
+        # omp-behavior.yml, codex via the policy below.
+        ".agents/skills/humanizer/SKILL.md" = {
+          type = "copy";
+          source = "${inputs.humanizer}/SKILL.md";
+        };
+        ".agents/skills/humanizer/agents/openai.yaml" = {
+          type = "copy";
+          text = ''
+            policy:
+              allow_implicit_invocation: false
+          '';
+        };
+        ".config/omp/agent/mcp.json" = {
+          type = "copy";
+          text = builtins.toJSON {
+            "$schema" = "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/omp/schema/mcp.json";
+            mcpServers = {
+              reach = {
+                type = "stdio";
+                command = "reach-mcp";
+                args = ["--transport" "stdio"];
+                env = {
+                  # Optional credentials, read from the environment. Missing
+                  # vars simply leave the corresponding source unavailable;
+                  # no secrets live in this repo.
+                  SEARXNG_URL = "SEARXNG_URL";
+                  BRAVE_API_KEY = "BRAVE_API_KEY";
+                  JINA_API_KEY = "JINA_API_KEY";
+                  GH_TOKEN = "GH_TOKEN";
+                  AUTH_TOKEN = "AUTH_TOKEN";
+                  CT0 = "CT0";
+                  ZHIHU_COOKIE = "ZHIHU_COOKIE";
+                  XUEQIU_COOKIE = "XUEQIU_COOKIE";
+                };
+              };
+            };
+          };
         };
         ".config/omp/plugins/omp-plugins.lock.json" = {
           type = "copy";
