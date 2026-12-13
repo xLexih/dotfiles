@@ -1,4 +1,9 @@
-{stdenv}:
+{
+  stdenv,
+  # Tolerated extra scope from the pkgs/ callPackage wrappers (source inputs
+  # other packages build from, e.g. reach-mcp-src).
+  ...
+}:
 stdenv.mkDerivation {
   pname = "hid-send";
   version = "0.0.1";
