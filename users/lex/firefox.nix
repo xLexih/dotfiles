@@ -1,7 +1,7 @@
 # Colors come from the theme (theme/base/targets/firefox). The profile lives
-# at ~/.mozilla/firefox/default (home/.mozilla/firefox/profiles.ini) so
-# home/.mozilla/firefox/default/chrome/userChrome.css can hide the tab bar
-# for Sidebery.
+# at ~/.config/mozilla/firefox/default (Firefox uses XDG_CONFIG_HOME once
+# ~/.mozilla is gone), so home/.config/mozilla/firefox/default/chrome/
+# userChrome.css can hide the tab bar for Sidebery.
 let
   forceInstall = slug: {
     installation_mode = "force_installed";
