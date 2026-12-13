@@ -48,6 +48,10 @@ features:
   unexpectedStopDetection: smart
 tools:
   xdevDocs: builtins
+skills:
+  # Loaded but kept out of the model's catalog: run with /skill:humanizer.
+  manualSkills:
+    - humanizer
 astGrep:
   enabled: true
 retry:
