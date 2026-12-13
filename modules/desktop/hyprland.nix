@@ -216,7 +216,6 @@ in {
         hyprsunset
         libnotify
         nightLight
-        pamixer
         playerctl
         quickshell
         rofi
