@@ -28,6 +28,20 @@
     # Not following nixpkgs: cache.numtide.com builds match only llm-agents'
     # locked nixpkgs, so following would compile codex & co. locally.
     llm-agents.url = "github:numtide/llm-agents.nix";
+    # Multi-source social/web search MCP server (xyonium). Upstream has no
+    # flake.nix, so it is a source input; update with
+    # `nix flake lock --update-input reach-mcp`.
+    reach-mcp = {
+      url = "github:xyonium/reach-mcp";
+      flake = false;
+    };
+    # Prose-editing agent skill, deployed by users/lex/omp.nix. Pinned to a
+    # rev: agents load it as instructions, so `nix flake update` must not move
+    # it. Bump the rev on purpose, then `nix flake update humanizer`.
+    humanizer = {
+      url = "github:blader/humanizer/a32f24407364c74c812b43c15926d638bee1e072";
+      flake = false;
+    };
     spicetify-nix = {
       url = "github:Gerg-L/spicetify-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -66,8 +80,10 @@
         ];
       };
 
+    # Extra scope mirrors overlays/default.nix: source inputs pkgs/ builds from.
     ownPackages = lib.packagesFromDirectoryRecursive {
-      inherit (pkgs) callPackage;
+      callPackage = p: args:
+        pkgs.callPackage p (args // {reach-mcp-src = inputs.reach-mcp;});
       directory = ./pkgs;
     };
   in {

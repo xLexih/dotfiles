@@ -45,6 +45,7 @@ in {
     llm-agents.kilocode-cli
     llm-agents.opencode
     pi-coding-agent
+    reach-mcp
 
     # development
     android-tools
