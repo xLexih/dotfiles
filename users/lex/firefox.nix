@@ -38,7 +38,6 @@ in {
         "signon.autofillForms" = false;
         "signon.rememberSignons" = false;
         "widget.gtk.hide-pointer-while-typing.enabled" = false;
-        "widget.wayland.fractional-scale.enabled" = false;
 
         # hardware video decoding
         "media.ffmpeg.vaapi.enabled" = true;
