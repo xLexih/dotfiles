@@ -24,7 +24,6 @@ in {
     services.sunshine = {
       enable = true;
       autoStart = cfg.autoStart;
-      capSysAdmin = true;
       openFirewall = cfg.openFirewall;
     };
 
