@@ -33,6 +33,5 @@
     RUSTUP_HOME = "$HOME/.local/share/rustup";
     WAKATIME_HOME = "$HOME/.config/wakatime";
     WGETRC = "$HOME/.config/wget/wgetrc";
-    _JAVA_OPTIONS = "-Djava.util.prefs.userRoot=$HOME/.config/java -Djavafx.cachedir=$HOME/.cache/openjfx";
   };
 }
