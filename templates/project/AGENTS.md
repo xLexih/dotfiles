@@ -25,6 +25,13 @@ How to work in this project.
 - Keep interfaces simple. Refactor an existing function or parameter before you add a new one.
 - Write code that shows its purpose. Put a comment only where the code is not clear, for example a workaround.
 
+## Coding rules
+
+- Keep the code clean and minimalistic, don't over-engineer unprompted.
+- If you think there's a better approach to solve the problem, stop, ask the user for their thoughts.
+- Keep variables understandable.
+- Don't spam comments thru the codebase. Comments need to be justified (for example why a thing was added, in case of a bug-fix/patch).
+
 ## README files
 
 - README.md is the main introduction: what the project is, how to run it, how to build or deploy it. Every deeper topic has its own file under `docs/<topic>.md`; a line in the README points to it. Thus the README stays small: it grows with use, never with explanations.
