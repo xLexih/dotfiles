@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# check: format, shellcheck, leftover files, TODO comments, workaround markers.
+set -Eeuo pipefail
+
+[ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command "$0" "$@"
+cd -- "$(git rev-parse --show-toplevel)"
+
+FAILED=0
+fail() { printf 'check: %s\n' "$*" >&2; FAILED=1; }
+files_list() { git ls-files --cached --others --exclude-standard -- "$@"; }
+code_grep() { git grep --untracked -I "$@" -- . ':!*.md' ':!script/check'; }
+
+format_check() {
+  nix fmt -- --check --quiet . || fail "format: run nix fmt"
+}
+
+shell_check() {
+  local -a scripts=()
+  local file
+  while IFS= read -r file; do
+    head -n1 -- "$file" | grep -qE '^#!.*\b(ba)?sh\b' && scripts+=("$file")
+  done < <(files_list script/)
+  ((${#scripts[@]} == 0)) || shellcheck -x -- "${scripts[@]}" || fail "shellcheck"
+}
+
+leftover_check() {
+  local leftovers
+  leftovers=$(files_list ':(glob)**/*.bak' ':(glob)**/*.orig' ':(glob)**/*_old.*' ':(glob)**/*_new.*' ':(glob)**/*_copy.*')
+  [ -z "$leftovers" ] || fail "leftover files, change the original instead:"$'\n'"$leftovers"
+}
+
+todo_check() {
+  if code_grep -nw -e TODO -e FIXME; then
+    fail "TODO comments: finish the work, or track it in .agent/CONTINUITY.md or docs/workarounds.md"
+  fi
+}
+
+workaround_check() {
+  local markers entries missing orphans
+  markers=$(code_grep -hoE 'WORKAROUND\([A-Za-z0-9_-]+\)' | sed -E 's/WORKAROUND\((.*)\)/\1/' | sort -u || true)
+  entries=$(awk '/<!--/ { c = 1 } !c && /^## / { print $2 } /-->/ { c = 0 }' docs/workarounds.md 2>/dev/null | sort -u || true)
+  missing=$(comm -23 <(echo "$markers") <(echo "$entries") | sed '/^$/d')
+  orphans=$(comm -13 <(echo "$markers") <(echo "$entries") | sed '/^$/d')
+  [ -z "$missing" ] || fail "workaround markers without an entry in docs/workarounds.md:"$'\n'"$missing"
+  [ -z "$orphans" ] || fail "entries in docs/workarounds.md without a marker in the code:"$'\n'"$orphans"
+}
+
+format_check
+shell_check
+leftover_check
+todo_check
+workaround_check
+exit "$FAILED"

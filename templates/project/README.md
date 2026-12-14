@@ -9,6 +9,7 @@
 </div>
 
 ```
+docs/       project documentation
 script/     scripts that the justfile uses
 .encrypted/ encrypted copies of the private files (git tracks these)
 ```
@@ -28,7 +29,7 @@ When you commit, a git hook encrypts the changed private files into `.encrypted/
 
 ```bash
 just private-status
-just private-add-key ~/.ssh/id_ed25519          # give a key access, then commit
+just private-key-add ~/.ssh/id_ed25519          # give a key access, then commit
 just private-remove config.private.yaml
 ```
 
@@ -38,6 +39,11 @@ To remove the access of a key:
 2. Run `just private-reencrypt`.
 3. Commit.
 4. Change the secrets that the key could read.
+
+## Docs
+
+- [Style guide](docs/style.md): code style rules for this project
+- [Workarounds](docs/workarounds.md): temporary changes and when to remove them
 
 <div align="right">
 

@@ -28,6 +28,11 @@ alias la="eza -a $EZA_BASE"
 alias lt="eza -la --icons --git --time-style=relative --sort modified"
 alias ltr="eza -la --icons --git --time-style=relative --sort modified --reverse"
 alias tree="eza --tree $EZA_BASE"
+# Completion registers by typed name, not alias target, so rebind eza's spec.
+if declare -F _comp_load >/dev/null; then
+    _comp_load eza 2>/dev/null
+    complete -o filenames -o bashdefault -F _eza tree ls l ll la lt ltr
+fi
 
 rm() {
     rmtrash "$@"

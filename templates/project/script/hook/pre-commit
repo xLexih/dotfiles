@@ -1,2 +1,3 @@
 #!/bin/sh
+script/check || exit
 exec script/private hook "${0##*/}"
