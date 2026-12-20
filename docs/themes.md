@@ -3,26 +3,26 @@
 A named theme in `theme/` overrides the dark or light defaults. Wallpaper
 palettes use the same defaults and application renderers.
 
-Themes switch at runtime, without a rebuild: click the gear at the bottom of
-the bar (right click goes back), or run `theme next`, `theme set <name>`,
-`theme list`. Kitty, Hyprland borders, the bar, Firefox, VSCodium, the volume
-popup and the GTK dark/light preference change right away; GTK and Qt colors
-apply to apps started afterwards. The choice is kept per user across rebuilds;
-`modules.theme.default` is the theme before anyone picks one.
+Click the gear at the bottom of the bar to switch themes. Right-click to
+go back. No rebuild is needed.
 
-`dynamic` takes its colors from the wallpaper: surfaces, the screen frame and
-text tinted with its dominant color, the accent from its most vivid one. Set
-one with `theme wallpaper <image>` (SVG works too), or go back to one of
-Hyprland's own with `theme wallpaper default`; from then on `dynamic` joins
-the cycle, and while it's active every new wallpaper recolors the desktop.
-Dark or light follows the image. `theme help` lists the commands and themes.
+| Command | Action |
+| --- | --- |
+| `theme list` | List available themes. |
+| `theme set <name>` | Select a theme. |
+| `theme next`, `theme prev` | Cycle forward or backward. |
+| `theme wallpaper <image>` | Set an image, including SVG, and prepare the [dynamic theme](#dynamic-theme). |
+| `theme wallpaper default` | Use a Hyprland wallpaper. |
+| `theme status` | Show the selection, installed variant, wallpaper, cache freshness and failed reloads. |
+| `theme check` | Compare installed files and metadata with the selected theme without changing them. |
+| `theme apply` | Restore the generated files. This overwrites edits to files the theme still owns. |
+| `theme reload [target]` | Retry one or all integrations without reinstalling files. |
+| `theme help` | List commands, themes and reload targets. |
 
-Use `theme status` to see the selected theme, installed variant, wallpaper,
-cache freshness and failed reloads. `theme check` compares the installed
-files and metadata with the selected render without changing them. Use
-`theme apply` to restore generated files, or `theme reload [target]` to retry
-one integration or all of them without reinstalling anything. `theme help`
-lists the available reload targets.
+Kitty, Hyprland borders, the bar, Firefox, VSCodium, the volume popup and
+the GTK dark/light preference change immediately. GTK and Qt apps pick up
+the new colors when they start. Each user's choice survives rebuilds.
+`modules.theme.default` applies until the user picks a theme.
 
 ## Named themes
 
@@ -74,8 +74,8 @@ To reference your own palette in an override, take `config`:
 }
 ```
 
-Targets read `colors` (`palette` and `roles` merged) and `label` (the title-
-cased name); both are derived and can't be set.
+Targets read `colors` (the merged `palette` and `roles`) and `label` (the name
+in title case). Both are read-only.
 
 `hexagon.nix` overrides Spotify’s panel shades. `hexagon-light.nix` uses
 the light palette and changes the GNOME accent.
@@ -108,6 +108,11 @@ the CLI in an isolated home, exercising named and generated palettes,
 readability, installation, recovery, ownership, caching and reload failures.
 
 ## Dynamic theme
+
+Select `theme set dynamic` to follow the wallpaper. Its dominant color
+tints the surfaces, screen frame and text. Its most vivid color supplies
+the accent. Changing the wallpaper recolors the desktop while `dynamic` is
+active.
 
 `theme wallpaper <image>` validates the image and prepares the dynamic
 theme even if a named theme is active. In a Wayland session, awww displays
@@ -194,7 +199,13 @@ The script itself only runs at startup: after a rebuild that changes it,
 quit Firefox completely (Ctrl+Q) and start it again. Opening a new window
 while an old Firefox is still running reuses the old process.
 
-Adding a program means adding one file to `targets/`. If the program needs a
-color nobody has a name for yet, add a role or a target-specific option to
-`options.nix` with a default derived from the palette, the way `spicetify.*`
-does, so existing themes keep working without changes.
+To support another program, add a file to `theme/base/targets/`. If it needs
+a new color, add a role or a target-specific option in `theme/base/options.nix`.
+Derive the default from the palette, as `spicetify.*` does, so existing
+themes still work.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

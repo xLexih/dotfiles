@@ -20,6 +20,7 @@
 ## Documentation
 
 - Update the relevant docs with the code. Link each new `docs/<topic>.md` once under `## Docs` in `README.md`.
+- Credit the model when writing or revising Markdown. Follow [Markdown attribution](docs/style.md#markdown-attribution).
 - Record lasting design choices under Decisions in `docs/architecture.md`: `YYYY-MM-DD: choice, reason`.
 - Add a [workaround](docs/workarounds.md) and a `WORKAROUND(<slug>): docs/workarounds.md` comment at each affected site together. Remove them together.
 - Check each “Remove when” condition on dependency updates. Run `just check-docs` after changing the index, entries or markers.
@@ -29,3 +30,9 @@
 - Add a project rule when the user sets one or a recurring mistake exposes a gap. State the action and report the rule change.
 - Keep this file under 80 lines. Merge overlapping rules and remove obsolete ones. Do not repeat global instructions.
 - Put code style in `docs/style.md`, topic details in `docs/` and task state in `.agent/CONTINUITY.md`.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

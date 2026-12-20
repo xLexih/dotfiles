@@ -1,11 +1,12 @@
 # Power
 
-Every host has three power profiles (performance, balanced, power-saver),
-switched by clicking the battery or profile icon in the bar. The laptop uses
-TLP for them, other hosts power-profiles-daemon (`global/power.nix`).
+Click the battery or profile icon in the bar to cycle through the three
+power profiles. The laptop uses TLP. Other hosts use `power-profiles-daemon`
+(`global/power.nix`).
 
-On the laptop (`hosts/laptop/power.nix`), plugging in selects balanced and
-unplugging selects power-saver; performance is a manual choice:
+On the laptop, plugging in selects **balanced** and unplugging selects
+**power-saver**. Select **performance** manually. The settings come from
+`hosts/laptop/power.nix`.
 
 | Profile | CPU | Screen and effects |
 | --- | --- | --- |
@@ -32,14 +33,24 @@ login, on profile changes and after a Hyprland config reload, it applies the
 effects and picks the lowest or highest refresh rate at the internal panel's
 current resolution. External displays keep their configured modes.
 
-To check a cold boot on either power source, inspect
-`journalctl -b -u power-profile-hook.service`,
-`systemctl is-active nvidia-powerd.service` and the `driver` link under
-`/sys/bus/pci/devices/0000:3a:00.0/`. The link should exist only on AC.
-`sysctl vm.dirty_writeback_centisecs vm.dirty_expire_centisecs` should show
-1500 in performance or 6000 in the other two profiles. In power-saver, run
-`hyprctl reload`, then check `hyprctl monitors` and
-`hyprctl getoption animations.enabled` for 60 Hz and disabled animations.
+## Check the laptop power policy
+
+After a cold boot on AC or battery, run:
+
+```bash
+journalctl -b -u power-profile-hook.service
+systemctl is-active nvidia-powerd.service
+ls -l /sys/bus/pci/devices/0000:3a:00.0/driver
+sysctl vm.dirty_writeback_centisecs vm.dirty_expire_centisecs
+```
+
+Only on AC should `nvidia-powerd` be active and the Ethernet `driver` link
+exist. Both `sysctl` values should be `1500` in performance and `6000` in
+the other profiles.
+
+In power-saver, run `hyprctl reload`. Check `hyprctl monitors` for 60 Hz
+on the internal panel and `hyprctl getoption animations.enabled` for
+disabled animations.
 
 ## Laptop graphics and sleep
 
@@ -81,5 +92,11 @@ Standard. A charge from 77% in Trickle (TUXEDO's Stationary) also ended at
 voltage in Stationary
 ([TCC issue #268](https://github.com/tuxedocomputers/tuxedo-control-center/issues/268)).
 
-At 5% upower hibernates the laptop, which keeps the pack above its cutoff
-voltage.
+At 5% charge, UPower hibernates the laptop to keep the battery above its
+cutoff voltage.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

@@ -53,13 +53,14 @@ provider setup.
 
 ## Decisions
 
-Dates record when each choice entered the code or the documentation.
+Each entry records when a choice was made or first documented and why.
 
 - 2026-10-01: Separate global, host and user layers so personal settings follow the user across machines.
 - 2026-12-13: Keep rootful Docker and the `docker` group for socket activation and on-demand NVIDIA CDI generation.
 - 2026-12-13: Leave temporary Flatpak apps outside the flake because they are not worth packaging.
-- 2026-12-13: Keep exceptions to the XDG layout for tools that still rely on paths directly under `$HOME`.
+- 2026-12-13: Keep explicit `$HOME` exceptions for tools that do not support XDG paths.
 - 2026-12-20: Share package discovery so the host overlay and standalone builds use the same definitions.
+- 2026-12-20: Keep the OpenCode Zen free-tier fetch patch and drop the paid OpenCode Console provider. OMP's built-in `opencode-zen` provider does not send the OpenCode client identity.
 
 ## Constraints
 
@@ -101,13 +102,13 @@ each exception when the tool supports its XDG path.
 
 ## Verification
 
-`just check` checks the flake, including both hosts, packages, the project
-template, file layering, shell behavior and documentation. `just check-docs`
-runs only the documentation check for README links and
-[workaround markers](workarounds.md). `just check-host laptop` checks host
-evaluation and module checks. `just check-shell laptop` checks the
-deployed Lua and QML along with desktop behavior. Use `just build desktop`
-to build that host with `nh` without activating it.
+| Command | Scope |
+| --- | --- |
+| `just check-docs` | README links and [workaround markers](workarounds.md) |
+| `just check-host laptop` | Host evaluation and module checks |
+| `just check-shell laptop` | Deployed Lua and QML plus desktop behavior |
+| `just build laptop` | Build the laptop system with `nh` without activating it |
+| `just check` | All flake checks, including both hosts, packages and the project template |
 
 Nix excludes new files from a Git flake until Git tracks them.
 
@@ -122,3 +123,9 @@ template changes after a switch. NixOS's own templates are under
 nixpkgs comes from the nixos.org channel tarballs
 (`https://channels.nixos.org/<branch>/nixexprs.tar.zst`), in this flake and in
 the template: they are smaller than GitHub's archives and not rate limited.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

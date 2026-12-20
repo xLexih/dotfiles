@@ -1,7 +1,7 @@
 # Project cleanup
 
-A direnv project can run a command after you stop working in it, for example
-to stop its containers or delete build output. Add one line to its `.envrc`:
+Use `cleanup_on_idle` to stop containers or remove build output after you
+leave a project. Add it after `use flake` in the project's `.envrc`:
 
 ```bash
 use flake
@@ -45,9 +45,9 @@ path; a missing child never selects its parent.
 | `project-cleanup postpone [DIR]` | restart the countdown without changing pause |
 | `project-cleanup docker-stop` | stop the Compose containers whose project directory is inside the current one |
 
-`docker-stop` keeps the containers and their volumes; use `docker compose
-down` in the command to remove them. It does nothing while Docker isn't
-running, so it never starts the daemon.
+`docker-stop` stops containers without removing them or their volumes. It
+does not start Docker if the daemon is off. To remove containers instead,
+use `docker compose down`. Named volumes remain by default.
 
 ## Status and state
 
@@ -77,3 +77,9 @@ An interrupted run is reported as failed with no exit code. Use
 - A missing project is forgotten once its last recorded activity is over 30 days old.
 - Containers started with plain `docker run` have no Compose label, so
   `docker-stop` doesn't find them.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

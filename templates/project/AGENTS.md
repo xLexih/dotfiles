@@ -15,9 +15,9 @@ How to work in this project.
 
 ## Private files
 
-- Git does not store these as plain text: `.env`, `.env.*`, `*.private`, `*.private.*`. Files that end in `.example` are not private.
-- Git hooks encrypt the private files when you commit. If only private files changed, run `just private-encrypt` first: git refuses a commit with nothing staged. Never stage, copy or send a private file as plain text.
-- Check `just private-status` before resolving conflicts. Use `--force <path>` only for the version the user chose; see [Private files](README.md#private-files).
+- Keep `.env`, `.env.*`, `*.private` and `*.private.*` out of Git. Files ending in `.example` are public.
+- Never stage, copy or send a private file as plain text. Git hooks encrypt private files on commit. If only private files changed, run `just private-encrypt` first so Git has staged changes.
+- Check `just private-status` before resolving conflicts. Use `--force <path>` only for the version the user chose. See [hook recovery](README.md#recover-from-a-hook-failure).
 
 ## Changes
 
@@ -59,3 +59,9 @@ Add a rule when the user states a rule for this project, or when a mistake shows
 - Name each rule change in the closing summary.
 - Put task state and discoveries in `.agent/CONTINUITY.md`, not here.
 - Keep this file under 80 lines. Before you add a rule, merge or remove one that overlaps. Move detail that only some tasks need to the docs file of its topic, and leave a one-line pointer here.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

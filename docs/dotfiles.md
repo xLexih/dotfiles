@@ -1,9 +1,8 @@
 # Dotfiles
 
-A file at `global/home/.config/kitty/kitty.conf` ends up at
-`~/.config/kitty/kitty.conf`, copied by [hjem](https://github.com/feel-co/hjem).
-The same relative path can exist in three layers, merged from least to most
-specific:
+[Hjem](https://github.com/feel-co/hjem) copies `global/home/.config/kitty/kitty.conf`
+to `~/.config/kitty/kitty.conf`. When several sources define the same path,
+the build combines them from lowest to highest priority:
 
 ```
 generated (dotfiles.files)  ->  global/home  ->  hosts/<host>/home  ->  users/<user>/home
@@ -21,14 +20,14 @@ generated (dotfiles.files)  ->  global/home  ->  hosts/<host>/home  ->  users/<u
 - Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.ico`) and fonts (`.ttf`,
   `.otf`, `.woff`, `.woff2`) come from the highest layer, byte for byte.
 
-Hjem installs these files as writable copies (mode `0644`). Each rebuild
-resets them. Formats with a known comment syntax get a warning at the top
-when the file comes from a `home/` directory.
+Hjem installs these files as writable copies (mode `0644`). **Switching
+generations resets local edits.** For formats that support comments, files
+from a `home/` directory start with a warning.
 
-Modules can generate files too (`dotfiles.files`, e.g. Hyprland's portal
-config). Those are the lowest layer, so a `home/` file at the same path
-appends to them or replaces them. Theme files (kitty colors, GTK CSS, ...)
-are not dotfiles: the `theme` command owns them, see [themes.md](themes.md).
+Modules can generate files with `dotfiles.files`, such as Hyprland's portal
+config. A `home/` file at the same path extends or replaces that content.
+The [theme command](themes.md) manages files such as kitty colors and GTK CSS
+separately.
 
 ## Check local edits before a rebuild
 
@@ -72,3 +71,9 @@ Text files in `home/` can use `{{name}}`, filled in at build time. A module's
 
 An unknown placeholder fails the build with the file name, so typos don't ship.
 Modules add their own with `dotfiles.vars."name" = "value";`.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

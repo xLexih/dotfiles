@@ -4,11 +4,13 @@
 
 **Use OpenBroker’s Gonka chat models and inspect your GNK balance in OMP.**
 
-![OMP](https://img.shields.io/badge/OMP-19.0.0-435563)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript)
-![Bun](https://img.shields.io/badge/Bun-1.4-14151A?logo=bun)
+![OMP](https://img.shields.io/badge/OMP-19.0.0-444)
+![Bun](https://img.shields.io/badge/Bun-1.4-222?logo=bun)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
 </div>
+
+## Setup
 
 Run `/login openbroker` with an [OpenBroker API key](https://openbroker.gonka.gg/docs/api-keys)
 (`obk-…`), or set `OPENBROKER_API_KEY`. OMP prefers a saved login. Interactive
@@ -16,10 +18,14 @@ login validates the key with `GET /v1/balance`. An inactive account or zero
 spendable balance can authenticate but cannot run inference. A valid key does
 not guarantee [gateway capacity](https://openbroker.gonka.gg/docs/authentication).
 
+## Usage
+
+In `/model`, select the full model ID from the [public broker catalog](https://api.openbroker.gonka.gg/v1/models).
+Use `/usage` to check your GNK balance and lifetime charges.
+
 ## Models and limits
 
-Use the full model ID from the [public broker catalog](https://api.openbroker.gonka.gg/v1/models).
-OMP owns refresh and caching. Discovery sends no key and only registers broker
+OMP manages refresh and caching. Discovery sends no key and only registers broker
 rows that match the [Gonka serving catalog](https://rpc.gonka.gg/chain-api/productscience/inference/inference/models_all)
 by exact ID. Chain-only models, including [deprecated Kimi](https://openbroker.gonka.gg/docs/models),
 are not added. Missing or ambiguous serving data and unfamiliar reasoning parsers

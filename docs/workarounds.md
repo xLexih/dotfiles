@@ -1,9 +1,10 @@
 # Workarounds
 
-Track temporary fixes here. Put lasting choices and constraints in
-[Architecture](architecture.md). Use a `## short-slug` heading and the fields
-below. Mark each code site with `WORKAROUND(short-slug): docs/workarounds.md`.
-Several sites can share one entry. `just check-docs` compares the two lists.
+Use one `## short-slug` entry per temporary fix. Record the date, affected
+sites, reason, cost, removal condition and removal steps as shown below.
+Mark each site with `WORKAROUND(short-slug): docs/workarounds.md`. Run
+`just check-docs` to find missing entries or markers. Record lasting choices
+and constraints in [Architecture](architecture.md) instead.
 
 ## nix-direnv-gcroots
 
@@ -36,3 +37,9 @@ Several sites can share one entry. `just check-docs` compares the two lists.
 - Remove by: delete the override, marker and this entry. Keep `eval "$(direnv hook bash)"`.
   Handle coloring separately. Interrupt a slow load and check that the next
   prompt does not restart it.
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

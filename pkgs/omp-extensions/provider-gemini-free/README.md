@@ -1,10 +1,12 @@
-<div align="center"><h1>Gemini Free Tier for Oh My Pi</h1>
+<div align="center">
+
+# Gemini Free Tier for Oh My Pi
 
 **Discover Gemini and Gemma chat models for a Google AI Studio Free Tier project.**
 
-![Oh My Pi](https://img.shields.io/badge/OMP-19.0.0-333333)
-![Bun](https://img.shields.io/badge/Bun-1.4.5-000000?logo=bun)
-![TypeScript](https://img.shields.io/badge/TypeScript-TS-3178C6?logo=typescript&logoColor=white)
+![OMP](https://img.shields.io/badge/OMP-19.0.0-444)
+![Bun](https://img.shields.io/badge/Bun-1.4-222?logo=bun)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
 </div>
 
@@ -18,13 +20,17 @@ OMP's `google` provider for paid projects instead.
 1. Create a [Gemini API key](https://aistudio.google.com/docs/api-key) in a Free Tier project.
 2. Run `/login` in OMP and choose **Google AI Studio (Free Tier project)**,
    or set `GEMINI_FREE_API_KEY` before starting OMP. A saved login takes precedence.
-3. Pick a `gemini-free` model. If you changed projects, refresh OMP's model list.
 
 The provider no longer reads `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_BASE_URL`.
 It uses only Google's `https://generativelanguage.googleapis.com/v1beta` endpoint.
 Login checks the model list without generating content. It rejects keys that
 return no supported models. A successful login does not guarantee generation
 access or remaining quota.
+
+## Usage
+
+Pick a `gemini-free` model in `/model`. If you changed projects, run
+`omp models refresh` first. OMP caches models by provider, not by key.
 
 ## Models and charges
 

@@ -30,8 +30,11 @@ docs/                one file per topic
 
 ## Build and apply
 
+Run `direnv allow` in the repo to load the dev shell and project-relative
+Bash prompt. For a one-off shell, run `nix develop` instead.
+
 ```bash
-just                 # list workflows (or enter nix develop first)
+just                 # list workflows
 just check           # nix flake check, including docs
 just check-docs      # README index and workaround markers
 just diff laptop     # build and compare with the running system
@@ -49,11 +52,11 @@ Start a project with `git init && nix flake init`, then `direnv allow` and
 - [Architecture](docs/architecture.md): hosts, users, packages, templates and design decisions
 - [Dotfiles](docs/dotfiles.md): home layers, merge rules, placeholders
 - [Themes](docs/themes.md): named and dynamic themes, switching, targets
-- [Desktop](docs/desktop.md): bar and keybinds
+- [Desktop](docs/desktop.md): bar, notifications, reminders and keyboard shortcuts
 - [Power](docs/power.md): power profiles, NVIDIA, suspend, laptop charging
 - [Project cleanup](docs/project-cleanup.md): idle cleanup for direnv projects
-- [OMP](docs/omp.md): wrapper, agent instructions, settings and providers
-- [Style guide](docs/style.md): code, comments, recipes and README format
+- [OMP](docs/omp.md): settings, extensions, provider setup and usage reports
+- [Style guide](docs/style.md): code, comments, recipes and Markdown attribution
 - [Workarounds](docs/workarounds.md): temporary fixes and when to remove them
 
 <div align="right">

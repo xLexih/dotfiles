@@ -1,7 +1,7 @@
 # Desktop
 
-Hyprland with a Quickshell frame around the screen. The left side of the
-frame is the bar, top to bottom:
+Quickshell draws a frame around the Hyprland desktop. The bar runs down
+the left edge. Two dots on the right open the notification center and notes.
 
 | Item | Hover | Click | Scroll |
 | --- | --- | --- | --- |
@@ -15,18 +15,20 @@ frame is the bar, top to bottom:
 | Dot in the top-right corner | unread count, due reminders | center | |
 | Dot in the bottom-right corner | | notes popup | |
 
-The top-right dot pulses orange while notifications are unread or a reminder
-is due.
+## Notification center
 
-The center shows the playing media and three sections. Click a section
-title to fold it:
+Click the top-right dot or press `SUPER + B` to open the center. The dot
+pulses orange for unread notifications and due reminders.
+
+The center shows the current media and three sections. Click a section
+title to collapse or expand it:
 
 - Reminders: a checklist with optional alarms and repeating tasks.
-- Notifications, grouped by app. Click a notification to open its sender
-  if the app provides an action. Hover to snooze or dismiss it.
-- Projects registered with [`project-cleanup`](project-cleanup.md). Click
-  one for a terminal in its directory; hover it to postpone, pause, clean
-  now or forget it.
+- Notifications: messages grouped by app. Click a notification to open its
+  sender if the app provides an action. Hover to snooze or dismiss it.
+- Projects: directories registered with [`project-cleanup`](project-cleanup.md).
+  Click a project to open a terminal there. Hover to postpone or pause cleanup,
+  run it now or forget the project.
 
 ## Notifications
 
@@ -38,8 +40,8 @@ for 8 seconds, unless the sender has already closed it.
 
 The bell in the center header sets **Do not disturb** for 1 hour, until
 08:00 or until switched off. Critical popups still get through. Snoozed
-notifications follow the same rules as new arrivals. Neither adds an
-unread mark or a second popup for history already visible in the center.
+notifications follow the same rules as new arrivals. If the center already
+shows the notification, it gets no unread mark or second popup.
 
 Use the bell beside an app name to pick a rule:
 
@@ -103,3 +105,9 @@ Windows, workspace moves under Workspaces, `XF86` keys under Media, commands
 under Commands with the command as text. Pass `{ description = "Section:
 text" }` to override one. `dotfiles.vars."hypr.mediaKeys"` prefixes the
 media keys (`"Fn + "` on the laptop).
+
+<div align="right">
+
+Updated by GPT-6.3 Astra
+
+</div>

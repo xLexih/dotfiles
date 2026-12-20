@@ -4,32 +4,43 @@
 
 **Use an existing Cline credit balance for paid chat models in Oh My Pi.**
 
-![OMP](https://img.shields.io/badge/OMP-19.0.0-444) ![Bun](https://img.shields.io/badge/Bun-1.4-222?logo=bun)
+![OMP](https://img.shields.io/badge/OMP-19.0.0-444)
+![Bun](https://img.shields.io/badge/Bun-1.4-222?logo=bun)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
 </div>
 
 **Cline credits end January 15, 2027.** New sign-ups and credit purchases are
 closed. See [Cline's timeline and refund options](https://docs.cline.bot/joining-replit).
 
-## Enable paid access
+## Setup
 
 [Free promotions are not available through the API](https://docs.cline.bot/getting-started/free-models#api-access).
 The old `cline` provider and `/cline-free` command are gone. The new provider
 uses a separate ID so cached free models and browser credentials are not reused.
 It is off by default, even if you already set `CLINE_API_KEY`.
 
+### Enable paid access
+
 1. Export `CLINE_ENABLE_PAID=1` and restart OMP. This opts into spending credits.
 2. Use `/login cline-api` to save an [API key](https://docs.cline.bot/api/authentication)
    from [Cline](https://app.cline.bot) → Settings → API Keys. Login checks
    `GET /users/me` without generating a completion. Alternatively export
    `CLINE_API_KEY` before starting OMP. A saved login takes precedence.
-3. Run `/cline-api update`, then select `cline-api/provider/model` in `/model`.
-   To disable the provider, unset `CLINE_ENABLE_PAID` and restart OMP.
 
-`/cline-api` reports catalog status. `models` lists registered IDs, `update`
-refreshes just this provider, and `test` prints a billable example **without
-executing it**. Discovery uses OMP's model cache. A failed refresh can leave a
-previous catalog visible; it never installs a hard-coded list.
+To disable the provider, unset `CLINE_ENABLE_PAID` and restart OMP.
+
+## Usage
+
+Run `/cline-api update`, then select `cline-api/provider/model` in `/model`.
+
+- `/cline-api` reports catalog status.
+- `/cline-api models` lists registered IDs.
+- `/cline-api update` refreshes only this provider.
+- `/cline-api test` prints a billable example **without executing it**.
+
+Discovery uses OMP's model cache. A failed refresh can leave a previous catalog
+visible. The provider never installs a hard-coded list.
 
 ## Models and usage
 
