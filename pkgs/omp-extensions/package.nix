@@ -1,48 +1,68 @@
-# Every directory here is an Oh My Pi extension. Name, version and description
-# come from its package.json; tests under test/ run during the build.
+# OMP resolves each plugin symlink before it follows relative imports.
 {
   bun,
   lib,
   stdenvNoCC,
-  # Tolerated extra scope from the pkgs/ callPackage wrappers (source inputs
-  # other packages build from, e.g. reach-mcp-src).
-  ...
 }: let
-  mkExtension = dir: let
-    manifest = lib.importJSON (dir + "/package.json");
+  dirs = lib.filterAttrs (name: type: type == "directory" && name != "shared") (builtins.readDir ./.);
+  extension = name: _: let
+    dir = ./. + "/${name}";
+    path = dir + "/package.json";
+    manifest =
+      if builtins.pathExists path
+      then lib.importJSON path
+      else throw "omp-extensions/${name}: missing package.json";
+    entry = "./src/index.ts";
   in
-    stdenvNoCC.mkDerivation {
-      pname = manifest.name;
-      inherit (manifest) version;
-      src = dir;
+    assert lib.assertMsg (manifest.name == "omp-${name}") "omp-extensions/${name}: expected package name omp-${name}";
+    assert lib.assertMsg (
+      manifest.omp.extensions or [] == [entry] && manifest.main or null == entry && builtins.pathExists (dir + "/src/index.ts")
+    ) "omp-extensions/${name}: expected main and omp.extensions to point to ${entry}";
+      lib.nameValuePair manifest.name (stdenvNoCC.mkDerivation {
+        pname = manifest.name;
+        inherit (manifest) version;
+        src = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [dir ./shared];
+        };
 
-      nativeCheckInputs = [bun];
-      doCheck = builtins.pathExists (dir + "/test");
-      checkPhase = ''
-        runHook preCheck
-        bun test test
-        runHook postCheck
-      '';
+        nativeCheckInputs = [bun];
+        doCheck = true;
+        checkPhase = ''
+          runHook preCheck
+          bun test
+          runHook postCheck
+        '';
 
-      installPhase = ''
-        runHook preInstall
-        mkdir -p $out/lib/${manifest.name}
-        cp -r package.json src $out/lib/${manifest.name}/
-        runHook postInstall
-      '';
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/lib/$pname"
+          cp -r ${lib.escapeShellArg name}/{package.json,src} "$out/lib/$pname/"
+          install -Dm644 shared/index.ts "$out/lib/shared/index.ts"
+          runHook postInstall
+        '';
 
-      meta =
-        {
-          inherit (manifest) description;
-          platforms = lib.platforms.all;
-        }
-        // lib.optionalAttrs (manifest ? homepage) {inherit (manifest) homepage;};
-    };
+        doInstallCheck = true;
+        nativeInstallCheckInputs = [bun];
+        installCheckPhase = ''
+          runHook preInstallCheck
+          mkdir node_modules
+          ln -s "$out/lib/$pname" "node_modules/$pname"
+          bun --no-install -e '
+            const src = require("node:fs").realpathSync(`node_modules/''${process.env.pname}/src`);
+            const path = Bun.resolveSync("../../shared/index", src);
+            if (path !== `''${process.env.out}/lib/shared/index.ts`) throw new Error(path);
+            await import(path);
+          '
+          runHook postInstallCheck
+        '';
 
-  dirs = lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./.));
+        meta =
+          {
+            inherit (manifest) description;
+            platforms = lib.platforms.all;
+          }
+          // lib.optionalAttrs (manifest ? homepage) {inherit (manifest) homepage;};
+      });
 in
-  lib.recurseIntoAttrs (lib.listToAttrs (map (name: let
-    extension = mkExtension (./. + "/${name}");
-  in
-    lib.nameValuePair extension.pname extension)
-  dirs))
+  lib.recurseIntoAttrs (lib.mapAttrs' extension dirs)
