@@ -1,7 +1,6 @@
-# Everything a named theme can set. Only `palette` is required; every other
-# value is derived from it or from `variant` and can be overridden per theme.
 {
   config,
+  isTemplate,
   lib,
   pkgs,
   ...
@@ -9,7 +8,12 @@
   inherit (lib) mkOption types;
   inherit (import ./lib.nix {inherit lib;}) titleCase;
 
-  color = types.strMatching "#[0-9a-fA-F]{6}";
+  palettes = import ./palettes.nix;
+  color = types.strMatching (
+    if isTemplate
+    then "#(@hex_[A-Za-z]+@|[0-9a-fA-F]{6})"
+    else "#[0-9a-fA-F]{6}"
+  );
   mkColor = default:
     mkOption {
       type = color;
@@ -20,10 +24,15 @@
   p = config.palette;
   r = config.roles;
   dark = config.variant == "dark";
+  onSolid =
+    if dark
+    then p.bgDarker
+    else p.surface;
 in {
   options = {
     name = mkOption {
-      type = types.str;
+      type = types.strMatching "[A-Za-z0-9][A-Za-z0-9_-]*";
+      readOnly = true;
       description = "Theme name. Set from the file name.";
     };
 
@@ -39,25 +48,7 @@ in {
       default = "dark";
     };
 
-    # Raw colors. Programs should prefer `roles` where one fits.
-    palette = lib.genAttrs [
-      "bg"
-      "bgDark"
-      "bgDarker"
-      "surface"
-      "overlay"
-      "fg"
-      "fgMuted"
-      "accent"
-      "accentAlt"
-      "accentBright"
-      "shadow"
-      "red"
-      "green"
-      "yellow"
-      "blue"
-      "cyan"
-    ] (_: mkOption {type = color;});
+    palette = lib.mapAttrs (key: _: mkColor palettes.${config.variant}.${key}) palettes.dark;
 
     colors = mkOption {
       type = types.attrsOf color;
@@ -66,14 +57,13 @@ in {
       description = "`palette` and `roles` in one set, which is what targets use.";
     };
 
-    # What a color is used for.
     roles = mkDefaults {
       activeBg = p.overlay;
       activeFg = p.fg;
-      accentFg = p.bgDarker;
+      accentFg = onSolid;
       border = p.overlay;
       borderStrong = p.accentAlt;
-      dangerFg = p.bgDarker;
+      dangerFg = onSolid;
       disabledFg = p.fgMuted;
       focus = p.accentBright;
       hoverBg = p.surface;
@@ -82,12 +72,11 @@ in {
       panelBg = p.bg;
       panelBgAlt = p.bgDark;
       selectionBg = p.accent;
-      selectionFg = p.bgDarker;
-      successFg = p.bgDarker;
-      warningFg = p.bgDarker;
+      selectionFg = r.accentFg;
+      successFg = onSolid;
+      warningFg = onSolid;
     };
 
-    # Terminal colors, used by kitty and the VSCodium terminal.
     terminal =
       mkDefaults {
         background = p.bg;
@@ -98,14 +87,12 @@ in {
         selectionFg = p.fg;
         url = r.link;
         tabActiveBg = r.selectionBg;
-        tabActiveFg = p.bg;
+        tabActiveFg = r.selectionFg;
         tabInactiveBg = p.surface;
         tabInactiveFg = r.disabledFg;
       }
       // {
         normal = mkDefaults {
-          # Every ANSI color is printed as text. On a light background black
-          # becomes the text color and bright white can't stay white.
           black =
             if dark
             then p.overlay
@@ -133,7 +120,6 @@ in {
         };
       };
 
-    # Spicetify color.ini keys. The extra shades only exist in Spotify.
     spicetify = mkDefaults {
       text = p.fg;
       subtext = p.fgMuted;
@@ -172,7 +158,7 @@ in {
     };
 
     gnomeAccent = mkOption {
-      type = types.enum ["blue" "teal" "green" "yellow" "orange" "red" "pink" "purple" "slate"];
+      type = types.enum (["blue" "teal" "green" "yellow" "orange" "red" "pink" "purple" "slate"] ++ lib.optional isTemplate "@gnomeAccent@");
       default = "blue";
       description = "Closest GNOME accent preset, exposed to apps through the settings portal.";
     };
@@ -191,7 +177,6 @@ in {
       };
     };
 
-    # Papirus, with folders recolored to match `gnomeAccent`.
     icons = {
       name = mkOption {
         type = types.str;

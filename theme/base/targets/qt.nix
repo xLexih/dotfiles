@@ -6,91 +6,7 @@
   ...
 }: let
   inherit (import ../lib.nix {inherit lib;}) argb argbAlpha qtFont rgbCsv;
-  inherit (lib) replaceStrings;
-
-  # Kvantum themes hardcode their colors in a kvconfig and an SVG. The stock
-  # KvArcDark is otherwise the right geometry, so copy it per theme and remap
-  # its Arc grays/blues onto the palette. Longest-first, so #ffffffc8 is
-  # replaced before #fff and never one of its own suffixes twice.
-  kvantumMap = theme: let
-    t = theme.colors;
-    m = {
-      # window / button grays
-      "#22252e" = t.bgDark;
-      "#3c404e" = t.surface;
-      "#343844" = t.bgDark;
-      "#444a58" = t.surface;
-      "#2d303b" = t.bgDark;
-      "#383c4a" = t.bg;
-      "#414654" = t.surface;
-      "#3c434f" = t.surface;
-      "#363c48" = t.surface;
-      "#2f343f" = t.bgDark;
-      "#2d323d" = t.bgDark;
-      "#2b2e39" = t.bgDark;
-      "#323542" = t.bgDark;
-      "#31353f" = t.bgDark;
-      "#22242e" = t.bgDarker;
-      "#222224" = t.bgDarker;
-      "#262933" = t.bgDarker;
-      "#404552" = t.surface;
-      "#474d5d" = t.activeBg;
-      "#505666" = t.activeBg;
-      "#4d5367" = t.activeBg;
-      "#5a616e" = t.activeBg;
-      "#474d5b" = t.activeBg;
-      "#444448" = t.activeBg;
-      "#767b87" = t.overlay;
-      "#5f677f" = t.overlay;
-      "#1e1e1e" = t.bgDarker;
-      "#141414" = t.bgDarker;
-      "#111217" = t.bgDarker;
-      "#191919" = t.shadow;
-      "#313131" = t.shadow;
-      "#505050" = t.border;
-      "#5a5a5a" = t.border;
-      "#666" = t.border;
-      "#787878" = t.disabledFg;
-      "#7b7b7b" = t.disabledFg;
-      "#969696" = t.fgMuted;
-      "#92959d" = t.fgMuted;
-      "#a0a0a0" = t.fgMuted;
-      "#acb1bc" = t.fgMuted;
-      "#b4b4b4" = t.fgMuted;
-      "#c3c3c3" = t.fgMuted;
-      "#d2d2d2" = t.fg;
-      "#d7d7d7" = t.fg;
-      # accents (stock Arc blue + violet)
-      "#5294e2" = t.accent;
-      "#4693e6" = t.accent;
-      "#5796e8" = t.accent;
-      "#58acff" = t.accentBright;
-      "#3176bf" = t.accentAlt;
-      "#0582ff" = t.link;
-      "#39f" = t.link;
-      "#009DFF" = t.link;
-      "#9E4FFF" = t.accentAlt;
-      "#b74aff" = t.accentAlt;
-      "#f04a50" = t.red;
-      # whites -> theme text
-      "#ffffffc8" = t.fg;
-      "#ffffffb4" = t.fg;
-      "#ffffffd2" = t.fg;
-      "#ffffff96" = t.fgMuted;
-      "#ffffff78" = t.fgMuted;
-      "#ffffff73" = t.disabledFg;
-      "#ffffff" = t.fg;
-      "#fff" = t.fg;
-      "#eefcff" = t.fg;
-      "#000000b4" = t.shadow;
-    };
-    # Longest first: "#ffffffc8" before "#ffffff" before "#fff".
-    pairs = lib.sort (a: b:
-      (lib.stringLength (lib.head (lib.attrNames a)))
-      > (lib.stringLength (lib.head (lib.attrNames b))))
-    (lib.mapAttrsToList lib.nameValuePair m);
-  in
-    text: lib.foldl' (acc: kv: replaceStrings [kv.name] [kv.value] acc) text pairs;
+  kvantumMap = import ./_kvantum.nix {inherit lib;};
 
   render = theme: let
     t = theme.colors;
@@ -138,7 +54,7 @@
         (argb t.bgDarker)
         (argb t.surface)
         (argb text)
-        "#ffffffff"
+        (argb t.accentBright)
         (argb text)
         (argb t.bgDarker)
         (argb t.bgDark)
@@ -171,7 +87,7 @@
       inactive_colors=${paletteRow {
         text = t.fg;
         highlight = t.activeBg;
-        highlightText = t.selectionFg;
+        highlightText = t.activeFg;
         placeholderText = argbAlpha "70" t.fg;
       }}
     '';

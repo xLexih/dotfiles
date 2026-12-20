@@ -34,6 +34,7 @@ in {
   modules.theme.render.spicetify = t: {
     ".config/theme/spicetify.css" = ''
       :root {
+        color-scheme: ${t.variant} !important;
       ${lib.concatStrings (lib.mapAttrsToList (name: value: ''
           --spice-${name}: ${value};
           --spice-rgb-${name}: ${rgbCsv value};

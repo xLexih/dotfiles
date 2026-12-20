@@ -98,8 +98,18 @@ in {
   modules.theme.render.hyprland = render;
 
   modules.theme.reload.hyprland = ''
-    ${hyprctl} eval "dofile(\"$HOME/.config/hypr/theme.lua\")"
-    ${hyprctl} setcursor "$(theme_get .cursor.name)" "$(theme_get .cursor.size)"
+    [[ -n ''${HYPRLAND_INSTANCE_SIGNATURE:-} && -S $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock ]] || exit 0
+    cursor=$(theme_get .cursor.name)
+    size=$(theme_get .cursor.size)
+    hypr_request() {
+      local reply
+      if ! reply=$(${hyprctl} "$@") || [[ $reply != ok ]]; then
+        echo "hyprctl $1: $reply" >&2
+        exit 1
+      fi
+    }
+    hypr_request eval 'dofile(os.getenv("HOME") .. "/.config/hypr/theme.lua")'
+    hypr_request setcursor "$cursor" "$size"
   '';
 
   dotfiles.files.".config/hypr/xdph.conf" = ''

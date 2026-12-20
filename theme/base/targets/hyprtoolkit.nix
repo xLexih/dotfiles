@@ -25,6 +25,9 @@
         font_family = ${font.family}
       '';
     };
-    reload.hyprtoolkit = "${pkgs.systemd}/bin/systemctl --user try-restart hyprpolkitagent.service";
+    reload.hyprtoolkit = import ./_service.nix {
+      inherit pkgs;
+      unit = "hyprpolkitagent.service";
+    };
   };
 }

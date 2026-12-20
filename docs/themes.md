@@ -1,7 +1,7 @@
 # Themes
 
-A named theme is a small file in `theme/` that sets colors; `theme/base`
-turns them into program configuration.
+A named theme in `theme/` overrides the dark or light defaults. Wallpaper
+palettes use the same defaults and application renderers.
 
 Themes switch at runtime, without a rebuild: click the gear at the bottom of
 the bar (right click goes back), or run `theme next`, `theme set <name>`,
@@ -17,55 +17,37 @@ Hyprland's own with `theme wallpaper default`; from then on `dynamic` joins
 the cycle, and while it's active every new wallpaper recolors the desktop.
 Dark or light follows the image. `theme help` lists the commands and themes.
 
-```
-theme/
-  base/
-    default.nix     finds the named themes, renders each into /etc/themes, builds the `theme` command and its check
-    theme.sh        the `theme` command
-    contrast.jq     readability check theme-check runs on every theme
-    options.nix     every value a theme can set, with defaults
-    lib.nix         color, name and font helpers
-    dynamic.nix     template and scheme mapping of the wallpaper-derived theme
-    targets/        one file or directory per program that gets themed
-  hexagon.nix       named themes
-  hexagon-light.nix
-```
+Use `theme status` to see the selected theme, installed variant, wallpaper,
+cache freshness and failed reloads. `theme check` compares the installed
+files and metadata with the selected render without changing them. Use
+`theme apply` to restore generated files, or `theme reload [target]` to retry
+one integration or all of them without reinstalling anything. `theme help`
+lists the available reload targets.
 
 ## Named themes
 
-A named theme is a NixOS-style module evaluated against
-`theme/base/options.nix`. Only `palette` is required:
+Create `theme/mytheme.nix`. It’s a module evaluated against
+`theme/base/options.nix`. You can set as little as one color:
 
 ```nix
-# theme/mytheme.nix
 {
-  variant = "dark";
-  palette = {
-    bg = "#1a1024";
-    bgDark = "#130c1b";
-    bgDarker = "#0d0812";
-    surface = "#251735";
-    overlay = "#38274d";
-    fg = "#eee6f8";
-    fgMuted = "#b0a4c8";
-    accent = "#c6a0ff";
-    accentAlt = "#8bd5ca";
-    accentBright = "#e2c7ff";
-    shadow = "#08050d";
-    red = "#f38ba8";
-    green = "#a6e3a1";
-    yellow = "#f9e2af";
-    blue = "#b4befe";
-    cyan = "#94e2d5";
-  };
+  variant = "light";
+  palette.accent = "#6622cc";
+  gnomeAccent = "purple";
 }
 ```
 
-The file name is the theme name. It's picked up by `theme list` (named themes
-first, then `dynamic`) and the gear in the bar after the next rebuild, and is
-a valid `modules.theme.default`.
-Colors are type-checked (`#rrggbb`), so a typo fails evaluation instead of
-producing a broken config.
+The file name becomes the theme name. Use letters, numbers, `_` or `-`,
+starting with a letter or number. `dynamic` is reserved. After a rebuild,
+the theme appears in `theme list` and the gear cycle, and can be selected as
+`modules.theme.default`. The default must be a named theme.
+
+`theme/base/palettes.nix` defines the two Hexagon palettes. The variant
+selects defaults for `bg`, `bgDark`, `bgDarker`, `surface`, `overlay`, `fg`,
+`fgMuted`, `accent`, `accentAlt`, `accentBright`, `shadow`, `red`, `green`,
+`yellow`, `blue` and `cyan`. Override any subset with `#rrggbb` colors. An
+invalid color fails evaluation. Dependent roles and terminal colors follow
+your overrides unless you set them explicitly.
 
 Everything else has a default derived from `palette` or `variant` and can be
 overridden in the theme file:
@@ -86,7 +68,7 @@ To reference your own palette in an override, take `config`:
 
 ```nix
 {config, ...}: {
-  palette = { /* ... */ };
+  palette.accent = "#c6a0ff";
   terminal.cursor = config.palette.accent;
   roles.selectionFg = config.palette.bg;
 }
@@ -95,85 +77,80 @@ To reference your own palette in an override, take `config`:
 Targets read `colors` (`palette` and `roles` merged) and `label` (the title-
 cased name); both are derived and can't be set.
 
-`hexagon.nix` is a full example; `hexagon-light.nix` is the same idea with
-`variant = "light"`.
+`hexagon.nix` overrides Spotify’s panel shades. `hexagon-light.nix` uses
+the light palette and changes the GNOME accent.
 
 ## Switching
 
-Every theme is rendered at build time into `/etc/themes/<name>/`: a
-`theme.json` describing it (name, label, variant, colors, terminal, fonts,
-cursor and target metadata) and a `home/` tree of files. `theme set <name>`
-(or `next`/`prev`, which the gear runs) copies that tree and `theme.json`
-(to `~/.config/theme/theme.json`) into `$HOME`, deletes files the previous
-theme installed that this one doesn't, saves the name in
-`~/.local/state/theme/name` and runs each target's reload hook. Commands
-that change the theme take a lock (`~/.local/state/theme/lock`), so rapid
-gear clicks run one after another and still advance one theme per click.
-After every rebuild a `theme-<user>` service re-applies each user's choice
-once hjem has updated the dotfiles, so it persists and edited theme files get
-reset like other dotfiles. Hyprland runs `theme reload` (the hooks only) at
-login. Rendered files can use `@HOME@` for the user's home directory.
+`base/render.nix` renders the named themes and two dynamic templates into
+`/etc/themes`. Each has `theme.json`, a list of files, and a `home/` tree.
+`base/command.nix` assembles the CLI (`theme.sh`), wallpaper selection and
+caching (`wallpaper.sh`), installation (`install.sh`) and reloads (`reload.sh`).
 
-Theme files belong to the `theme` command. A `home/` dotfile at the same path
-fails the build with an assertion.
+`theme set`, `next`, `prev`, `wallpaper`, `apply` and `reload` serialize on
+`~/.local/state/theme/lock`. A switch validates the render, stages files
+beside their destinations, then renames them into place, including
+`~/.config/theme/theme.json`. If publication or setting the wallpaper fails,
+the previous files, cache and selection are restored. Reloads run only after
+publication. A failed reload returns an error but leaves the new theme
+installed. Its name stays in `theme status` until that hook succeeds.
 
-The system build runs `theme-check` (`system.checks`): it switches through
-every theme and the dynamic one (from a dark, a light, an SVG and a black and
-white test image, then Hyprland's default wallpapers) in an empty home, and
-fails if a placeholder survives, `theme.json` names the wrong theme, a text
-color reads below 3:1 against its background (`contrast.jq`: fg, accents,
-selection and every ANSI color), dynamic doesn't take its surfaces from the
-image's dominant color, its `surface` is gray, a black and white image isn't
-seeded by the default theme's accent, or switching back leaves files behind.
+The state directory holds the selected name, wallpaper path, installed paths
+and file identities. Stale cleanup removes only an unchanged regular file
+that the theme installed. Files now managed by Hjem (even copies), symlinks,
+edits and replacements stay in place. A path claimed by both a theme and
+Hjem fails the build. `theme apply` does overwrite edits to paths still
+owned by the selected theme.
+
+After a rebuild, `theme-<user>` reapplies the choice after Hjem finishes.
+Hyprland runs `theme reload` at login. The `theme-check` system check runs
+the CLI in an isolated home, exercising named and generated palettes,
+readability, installation, recovery, ownership, caching and reload failures.
 
 ## Dynamic theme
 
-`dynamic` derives its palette from the wallpaper (`theme wallpaper <image>`
-sets it through awww and remembers it; any format awww reads, SVG included).
-`theme wallpaper default` goes back to one of Hyprland's own
-`share/hypr/wall*.png`, a different one each time. `dynamic` is always
-listed, with the wallpaper's full path, but `theme set dynamic` and the
-gear's cycle need a wallpaper first. `dynamic.nix` is rendered like a named
-theme, once dark and once light, with a sentinel color in each palette slot
-(`#e1e210` to `#e1e21f`). On a switch, `theme`:
+`theme wallpaper <image>` validates the image and prepares the dynamic
+theme even if a named theme is active. In a Wayland session, awww displays
+the image. `theme wallpaper default` chooses another Hyprland `wall*.png`.
+`theme set dynamic` and the gear cycle need a readable wallpaper. If you
+remove the image or it can no longer be decoded, `theme apply` reuses the
+last palette while the renderer still matches. Otherwise it warns and uses
+the named default. While `dynamic` is selected, `theme check` reports a
+missing or changed source until you select a valid wallpaper.
 
-1. runs [matugen](https://github.com/InioX/matugen) on the wallpaper (SVGs
-   are first rendered to a small PNG with resvg) for two Material You
-   schemes: one seeded by the image's dominant color, one by its most vivid.
-   matugen picks dark or light from the image and harmonizes the default
-   theme's green, yellow, blue and cyan toward it, since Material has no such
-   colors. A wallpaper without usable color (black and white) is seeded by
-   the default theme's accent.
-2. maps scheme roles onto the palette (`roles` in `dynamic.nix`): surfaces
-   and text from the dominant scheme, `accent` from the vivid one,
-   `accentAlt` from the dominant color. When both seeds are the same color,
-   `accentAlt` is the vivid scheme's tertiary instead (`sameSource`).
-3. tints the neutrals (`tint` in `dynamic.nix`). Material's surfaces are
-   nearly gray, so each one keeps its lightness but takes the dominant
-   color's hue at the OKLCH chroma hexagon uses for the same slot, less for a
-   wallpaper whose dominant color is muted. The screen frame (`surface`),
-   panels and text then carry the wallpaper's tint the way a named theme
-   does.
-4. copies the matching template to `~/.cache/theme/dynamic` and replaces each
-   sentinel in every format targets write it (`#rrggbb`, `rrggbb`, `r,g,b`,
-   `r;g;b`), then fails if any sentinel is left.
-5. picks the closest GNOME accent by hue and applies the result like any
-   other theme.
+1. `dynamic.sh` rasterizes SVGs with resvg and measures the mean grayscale
+   brightness of the first frame. Images at or above 50% use the light
+   template. Both color schemes use this mode, regardless of accent color.
+2. [Matugen](https://github.com/InioX/matugen) extracts a dominant and a
+   vivid seed. If no usable color is found, the configured default theme’s
+   accent supplies the seed. Matugen harmonizes that theme’s green, yellow,
+   blue and cyan with the image.
+3. `dynamic.nix` maps surfaces and text from the dominant scheme, `accent`
+   from the vivid one and `accentAlt` from the dominant primary (the vivid
+   tertiary if both seeds are identical). `tint.awk` gives neutral surfaces
+   and text the dominant hue while keeping OKLCH lightness, scaling chroma
+   down for muted images and clipping it to the sRGB gamut.
+4. The renderer fills explicit hex and RGB channel tokens and picks the
+   GNOME accent by hue. The CLI checks the files for unresolved tokens and
+   readability before publishing the cache at `~/.cache/theme/dynamic`.
+   Reuse requires a matching image path and content hash, intact cached
+   files and the same Nix renderer, including its tools, mapping, templates
+   and default colors.
 
-Because roles, terminal colors and every target derive from the palette,
-targets need nothing extra to support it, as long as they only reformat
-palette colors. A target that computes new colors (mixing, lightening) has
-to do it at runtime (CSS `color-mix()`, `alpha()`) instead.
+Targets should reformat colors with `base/lib.nix`. Compute blends at
+runtime, for example with CSS `color-mix()` or `alpha()`, since wallpaper
+colors are unknown when Nix renders the templates.
 
 ## Targets
 
 Each file in `theme/base/targets/` handles one program. A target can set:
 
 - `modules.theme.render.<target> = theme: { "<path in $HOME>" = text; }`:
-  files rendered for every theme.
-- `modules.theme.reload.<target>`: shell run after a switch so running
-  programs pick up the new files. `theme_get <jq filter>` reads the new
-  `theme.json`; failures are ignored.
+  files rendered for every theme. `@HOME@` expands at install time.
+- `modules.theme.reload.<target>`: a separate strict Bash script run after
+  a switch. `theme_get <jq filter>` reads `$THEME_DIR/theme.json` from
+  `~/.config/theme`. Hooks run in parallel. Exit successfully for an inactive
+  app; let real errors propagate so `theme status` can identify the target.
 - `modules.theme.metadata.<key> = theme: value`: extra `theme.json` values for
   reload hooks.
 
@@ -185,11 +162,20 @@ Each file in `theme/base/targets/` handles one program. A target can set:
 | `hyprland.nix` | `~/.config/hypr/theme.lua` (borders, shadow, cursor), share-picker stylesheet | re-runs `theme.lua`, sets the cursor |
 | `palette.nix` | `~/.config/theme/palette.sh` | new shells source it; the bar watches `theme.json` |
 | `man.nix` | `~/.config/theme/man.sh` (`less` `TERMCAP` colors for `man`) | new shells source it |
-| `firefox/` | `~/.config/theme/firefox.css` | Firefox reloads it within 250 ms |
-| `vscode.nix` | colors and token rules in `theme.json` | writes them to VSCodium's `settings.json` as color customizations over Default Dark/Light Modern |
+| `firefox/` | `~/.config/theme/firefox.css` | Firefox polls every 250 ms and retries failed reads. `theme reload firefox` requests another read. Websites follow the desktop dark/light preference. |
+| `vscode.nix` | colors and token rules in `theme.json` | `theme reload vscode` merges managed settings into VSCodium’s existing `settings.json` |
 | `swayosd/` | popup style sheet | restarts the popup service |
 | `hyprtoolkit.nix` | `~/.config/hypr/hyprtoolkit.conf` (colors, icon theme, font) | restarts the polkit agent |
 | `spicetify/` | Spotify `color.ini` and `user.css` (built into Spotify with `modules.theme.default`), `~/.config/theme/spicetify.css` | Spotify links that file after its built-in colors, and `theme.js` swaps changes in within 2 seconds |
+
+VSCodium’s `~/.config/VSCodium/User/settings.json` must be a regular file,
+not a symlink, containing one strict JSON object. The hook preserves the
+file mode and unrelated settings. It sets `workbench.colorTheme`, merges
+generated `workbench.colorCustomizations` entries and
+`editor.tokenColorCustomizations.textMateRules`, and disables
+`editor.semanticHighlighting.enabled`. Comments or trailing commas (JSONC)
+cause a diagnostic and leave the file untouched. Remove them and retry
+`theme reload vscode`.
 
 Where a program reads a real style sheet, the rules live in a static file
 (`firefox/theme.css`, `swayosd/style.css`) that uses variables, and the

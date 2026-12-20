@@ -22,25 +22,33 @@
       for (const part of [".config", "theme", "firefox.css"]) file.append(part);
 
       let sheet = null;
-      let stamp = 0;
+      let stamp;
       const load = () => {
         try {
-          if (!file.exists() || file.lastModifiedTime === stamp) return;
-          stamp = file.lastModifiedTime;
+          if (!file.exists()) return;
+          const modified = file.lastModifiedTime;
+          if (modified === stamp) return;
           const input = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(Ci.nsIFileInputStream);
           input.init(file, -1, 0, 0);
           const reader = Cc["@mozilla.org/intl/converter-input-stream;1"].createInstance(Ci.nsIConverterInputStream);
           reader.init(input, "UTF-8", 0, 0);
           let css = "";
           const chunk = {};
-          while (reader.readString(65536, chunk)) css += chunk.value;
-          reader.close();
+          try {
+            while (reader.readString(65536, chunk)) css += chunk.value;
+          } finally {
+            reader.close();
+          }
+          if (!css.trim()) throw new Error("Empty Firefox theme stylesheet");
           // A data: URI, so sandboxed content processes (web pages, extensions)
           // don't need to read files in $HOME.
           const next = io.newURI("data:text/css;charset=utf-8," + encodeURIComponent(css));
-          sheets.loadAndRegisterSheet(next, sheets.USER_SHEET);
-          if (sheet) sheets.unregisterSheet(sheet, sheets.USER_SHEET);
-          sheet = next;
+          if (!sheet || !next.equals(sheet)) {
+            sheets.loadAndRegisterSheet(next, sheets.USER_SHEET);
+            if (sheet) sheets.unregisterSheet(sheet, sheets.USER_SHEET);
+            sheet = next;
+          }
+          stamp = modified;
         } catch (error) {
           Cu.reportError(error);
         }
@@ -68,6 +76,10 @@ in {
   };
 
   modules.theme.render.firefox = theme: {
-    ".config/theme/firefox.css" = cssVariables "theme" theme.colors + "\n" + builtins.readFile ./theme.css;
+    ".config/theme/firefox.css" = cssVariables "theme" (theme.colors // {inherit (theme) variant;}) + "\n" + builtins.readFile ./theme.css;
   };
+
+  modules.theme.reload.firefox = ''
+    touch --no-create --no-dereference "$THEME_DIR/firefox.css"
+  '';
 }

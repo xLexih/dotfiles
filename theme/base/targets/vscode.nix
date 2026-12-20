@@ -1,14 +1,9 @@
-# VSCodium: the theme's colors go into settings.json as
-# workbench.colorCustomizations and editor.tokenColorCustomizations on top of
-# the built-in Default Dark/Light Modern theme. The editor applies settings
-# changes right away, and the dynamic theme works the same way as named ones.
+# VSCodium watches settings.json and applies the generated palette live.
 {
   lib,
   pkgs,
   ...
 }: let
-  settings = "$HOME/.config/VSCodium/User/settings.json";
-
   colorTheme = theme: let
     t = theme.colors;
     term = theme.terminal;
@@ -218,7 +213,6 @@
       "merge.currentHeaderBackground" = "${t.blue}28";
       "merge.incomingHeaderBackground" = "${t.green}28";
 
-      # The rest of Dark Modern's color set: unset keys keep stock grays.
       "activityBar.activeBorder" = t.accent;
       "activityBar.border" = t.overlay;
       "button.border" = t.overlay;
@@ -296,17 +290,22 @@ in {
   modules.theme = {
     metadata.vscode = colorTheme;
     reload.vscode = ''
-      if [ -f "${settings}" ]; then
-        tmp=$(mktemp "${settings}.XXXXXX")
-        ${lib.getExe pkgs.jq} --slurpfile theme "$THEME_DIR/theme.json" '
-          ($theme[0].vscode) as $vscode
-          | .["workbench.colorTheme"] = $vscode.base
-          | .["workbench.colorCustomizations"] = $vscode.colors
-          | .["editor.tokenColorCustomizations"] = {textMateRules: $vscode.tokenColors}
-          | .["editor.semanticHighlighting.enabled"] = false
-        ' "${settings}" >"$tmp"
-        mv -f "$tmp" "${settings}"
+      settings="$HOME/.config/VSCodium/User/settings.json"
+      if [[ -L $settings || ( -e $settings && ! -f $settings ) ]]; then
+        echo "Refusing to replace non-regular file: $settings" >&2
+        exit 1
       fi
+      [[ -f $settings ]] || exit 0
+
+      tmp=$(mktemp "$settings.XXXXXX")
+      trap 'rm -f -- "$tmp"' EXIT
+      if ! ${lib.getExe pkgs.jq} -es --slurpfile theme "$THEME_DIR/theme.json" \
+          -f ${./vscode.jq} "$settings" >"$tmp" || [[ ! -s $tmp ]]; then
+        echo "Cannot update $settings. Use a single JSON object without comments or trailing commas." >&2
+        exit 1
+      fi
+      chmod --reference="$settings" "$tmp"
+      mv -fT -- "$tmp" "$settings"
     '';
   };
 }

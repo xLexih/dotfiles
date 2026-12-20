@@ -1,28 +1,6 @@
-# Dark aubergine with lavender and teal accents.
 {
-  variant = "dark";
   gnomeAccent = "purple";
 
-  palette = {
-    bg = "#1a1024";
-    bgDark = "#130c1b";
-    bgDarker = "#0d0812";
-    surface = "#251735";
-    overlay = "#38274d";
-    fg = "#eee6f8";
-    fgMuted = "#b0a4c8";
-    accent = "#c6a0ff";
-    accentAlt = "#8bd5ca";
-    accentBright = "#e2c7ff";
-    shadow = "#08050d";
-    red = "#f38ba8";
-    green = "#a6e3a1";
-    yellow = "#f9e2af";
-    blue = "#b4befe";
-    cyan = "#94e2d5";
-  };
-
-  # In-between shades for Spotify's layered panels.
   spicetify = {
     main-elevated = "#21152f";
     card = "#21152f";

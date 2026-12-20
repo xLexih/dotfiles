@@ -1,10 +1,8 @@
-/* Firefox theme, loaded as a user style sheet by the AutoConfig script in
-   firefox.nix and swapped live when `theme` writes a new file. The theme's
-   colors arrive as --theme-* variables, written above this file. */
+/* AutoConfig loads the theme variables and this sheet together. */
 
 :root {
   --theme-accent-strong: color-mix(in srgb, var(--theme-accent) 93%, transparent);
-  --theme-field-bg: color-mix(in oklab, var(--theme-bg), black 20%);
+  --theme-field-bg: var(--theme-input-bg);
 }
 
 ::selection {
@@ -212,6 +210,7 @@
    Firefox paints both from its own gray tokens. */
 @-moz-document url-prefix("chrome://"), url-prefix("about:") {
   :root {
+    color-scheme: var(--theme-variant) !important;
     --button-background-color-muted: var(--theme-surface) !important;
     --button-background-color-muted-hover: var(--theme-active-bg) !important;
     --button-background-color-muted-active: color-mix(in oklab, var(--theme-accent-strong), transparent 70%) !important;
@@ -227,7 +226,7 @@
     --toolbar-field-text-color: var(--theme-fg) !important;
     --toolbar-field-text-color-focus: var(--theme-fg) !important;
     --toolbar-field-border-color: var(--theme-border) !important;
-    --urlbarview-background-color-selected: color-mix(in oklab, var(--theme-selection-bg), transparent 35%) !important;
+    --urlbarview-background-color-selected: var(--theme-selection-bg) !important;
     --urlbarview-text-color-selected: var(--theme-selection-fg) !important;
     --urlbarview-text-color-action: var(--theme-accent-strong) !important;
   }
@@ -256,7 +255,7 @@
   .urlbarView-row:is([selected], [row-selectable]:hover),
   .urlbarView-realtime-root:not([selectable]) > .urlbarView-realtime-item:hover,
   .urlbarView-realtime-item[selected] {
-    background-color: color-mix(in oklab, var(--theme-selection-bg), transparent 35%) !important;
+    background-color: var(--theme-selection-bg) !important;
   }
 
   .urlbarView-row:is([selected], [row-selectable]:hover) :is(

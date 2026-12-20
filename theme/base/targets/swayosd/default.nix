@@ -11,6 +11,9 @@ in {
     render.swayosd = theme: {
       ".config/swayosd/style.css" = gtkColors "theme" theme.colors + "\n" + builtins.readFile ./style.css;
     };
-    reload.swayosd = "${pkgs.systemd}/bin/systemctl --user try-restart swayosd.service";
+    reload.swayosd = import ../_service.nix {
+      inherit pkgs;
+      unit = "swayosd.service";
+    };
   };
 }

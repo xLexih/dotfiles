@@ -6,11 +6,15 @@
   # "#c6a0ff" -> { r = 198; g = 160; b = 255; }
   rgb = color: let
     h = hex color;
-    channel = start: lib.fromHexString (builtins.substring start 2 h);
+    token = builtins.match "@hex_([A-Za-z]+)@" h;
+    channel = name: start:
+      if token == null
+      then lib.fromHexString (builtins.substring start 2 h)
+      else "@${name}_${lib.head token}@";
   in {
-    r = channel 0;
-    g = channel 2;
-    b = channel 4;
+    r = channel "r" 0;
+    g = channel "g" 2;
+    b = channel "b" 4;
   };
 
   # "#c6a0ff" -> "198,160,255"

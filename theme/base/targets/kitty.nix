@@ -26,5 +26,10 @@
       ${lib.concatImapStrings (i: color: "color${toString (i - 1)} ${color}\n") ansi}'';
   };
 
-  modules.theme.reload.kitty = "${pkgs.procps}/bin/pkill -USR1 -x kitty";
+  modules.theme.reload.kitty = ''
+    ${pkgs.procps}/bin/pkill -USR1 -u "$UID" -x kitty || {
+      status=$?
+      [[ $status == 1 ]] || exit "$status"
+    }
+  '';
 }
