@@ -23,7 +23,7 @@ To show all commands, run `just`.
 
 ## Private files
 
-Git does not keep these files as plain text: `.env*`, `*.private` and `*.private.*`. Files that end in `.example` are not private.
+Keep `.env`, `.env.*`, `*.private` and `*.private.*` out of Git. Files ending in `.example` are public. Use regular files, not symlinks, and avoid tabs and newlines in their names.
 
 When you commit, a git hook encrypts the changed private files into `.encrypted/`. When you check out or pull, a git hook decrypts them. Git refuses a commit with nothing staged, so if only private files changed, run `just private-encrypt` before you commit.
 
@@ -32,6 +32,15 @@ just private-status
 just private-key-add ~/.ssh/id_ed25519          # give a key access, then commit
 just private-remove config.private.yaml
 ```
+
+If a hook reports a failure, the Git operation may already have finished. Check `just private-status`, fix any scan or write error, then rerun `just private-decrypt` after a checkout or `just private-encrypt` before a commit.
+
+For a conflict, choose **one** command for the exact path named in the message, relative to the project root:
+
+- `just private-encrypt --force config.private.yaml` keeps the local version and stages its encrypted copy.
+- `just private-decrypt --force config.private.yaml` takes the encrypted version and discards local edits.
+
+Each command affects only that file. If the chosen side deleted a previously synchronized file, the other side is deleted too. To restore a locally deleted file, choose `private-decrypt --force` with its path. Bare `--force` is refused.
 
 To remove the access of a key:
 

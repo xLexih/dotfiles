@@ -15,9 +15,9 @@ How to work in this project.
 
 ## Private files
 
-- Git does not store these as plain text: `.env*`, `*.private`, `*.private.*`. Files that end in `.example` are not private.
+- Git does not store these as plain text: `.env`, `.env.*`, `*.private`, `*.private.*`. Files that end in `.example` are not private.
 - Git hooks encrypt the private files when you commit. If only private files changed, run `just private-encrypt` first: git refuses a commit with nothing staged. Never stage, copy or send a private file as plain text.
-- Show the state of the private files with `just private-status`.
+- Check `just private-status` before resolving conflicts. Use `--force <path>` only for the version the user chose; see [Private files](README.md#private-files).
 
 ## Changes
 

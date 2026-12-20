@@ -22,12 +22,12 @@ check:
 private-status:
   script/private status
 
-# encrypt the changed private files. with --force, your files replace encrypted copies that also changed
+# encrypt local changes. --force <path> keeps the local version of just that path, including a deletion
 [group('private files')]
 private-encrypt *flags:
   script/private encrypt "$@"
 
-# decrypt the changed encrypted copies. with --force, the encrypted copies replace all your changes
+# decrypt changed copies. --force <path> takes the encrypted version of just that path, including a deletion
 [group('private files')]
 private-decrypt *flags:
   script/private decrypt "$@"

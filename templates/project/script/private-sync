@@ -1,0 +1,245 @@
+# shellcheck shell=bash
+# Private file scans, sync records and updates for script/private.
+
+SCAN=$(mktemp)
+TMP_FILES=("$SCAN")
+trap 'rm -f -- "${TMP_FILES[@]}"' EXIT
+
+tmp_create() {
+  local dir
+  dir=$(dirname -- "$1")
+  mkdir -p -- "$dir"
+  TMP=$(mktemp -- "$dir/.private-tmp.XXXXXX")
+  TMP_FILES+=("$TMP")
+}
+
+file_replace() {
+  mv -fT -- "$TMP" "$1" || die "cannot replace $1"
+}
+
+declare -A PLAIN=() COPY=() SYNCED_PLAIN=() SYNCED_COPY=()
+PATHS=() STATE_CHANGED=0
+
+paths_read() {
+  local -n paths=$1
+  local source=$2 path
+  shift 2
+  "$@" >"$SCAN" || die "cannot list $source"
+  paths=()
+  while IFS= read -r -d '' path; do
+    paths+=("$path")
+  done <"$SCAN"
+  [[ -z $path ]] || die "incomplete listing of $source"
+}
+
+copies_read() {
+  [[ -e $COPY_DIR || -L $COPY_DIR ]] || return 0
+  [[ -d $COPY_DIR && ! -L $COPY_DIR ]] || die "not a directory: $COPY_DIR"
+  paths_read "$1" 'encrypted copies' find "$COPY_DIR" -name '*.age' ! -type d -printf '%P\0'
+}
+
+path_check() {
+  local path=$1 dir=$1
+  case $path in
+    '' | /* | *[$'\t\n']* | *.example | "$COPY_DIR"/* | .direnv/*) die "invalid private path: $path" ;;
+  esac
+  case /$path/ in */./* | */../* | */.git/* | *//*) die "invalid private path: $path" ;; esac
+  case ${path##*/} in .env | .env.* | *.private | *.private.*) ;; *) die "not a private path: $path" ;; esac
+  while :; do
+    [[ ! -L $dir && ! -L $COPY_DIR/$dir ]] || die "symlink in private path: $dir"
+    [[ $dir == */* ]] || break
+    dir=${dir%/*}
+    [[ ! -d $dir || -x $dir ]] || die "cannot search private directory: $dir"
+  done
+  [[ ! -L $COPY_DIR/$path.age ]] || die "symlink in encrypted copy: $path"
+}
+
+hash_check() {
+  [[ $1 =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || die "invalid hash for $2"
+}
+
+hashes_read() {
+  local -n into=$1
+  local prefix=$2 suffix=$3 i path
+  shift 3
+  (($#)) || return 0
+  local -a paths=("$@") files=("${@/#/$prefix}") hashes
+  for path in "${paths[@]}"; do
+    path_check "$path"
+    [[ -f $prefix$path$suffix ]] || die "not a regular file: $prefix$path$suffix"
+  done
+  printf '%s\n' "${files[@]/%/$suffix}" | git hash-object --no-filters --stdin-paths >"$SCAN" || die "cannot hash files under $prefix"
+  mapfile -t hashes <"$SCAN"
+  ((${#hashes[@]} == $#)) || die "incomplete hash scan under $prefix"
+  for i in "${!paths[@]}"; do
+    hash_check "${hashes[i]}" "${paths[i]}"
+    into[${paths[i]}]=${hashes[i]}
+  done
+}
+
+files_scan() {
+  local -a plains=() copies=()
+  local path synced_plain synced_copy
+  PLAIN=() COPY=() SYNCED_PLAIN=() SYNCED_COPY=() PATHS=()
+  paths_read plains 'private files' git ls-files -z --others -- "${PRIVATE[@]}"
+  copies_read copies
+  hashes_read PLAIN ./ '' "${plains[@]}"
+  hashes_read COPY "$COPY_DIR/" .age "${copies[@]%.age}"
+  if [[ -e $STATE ]]; then
+    [[ -f $STATE ]] || die "not a file: $STATE"
+    cat -- "$STATE" >"$SCAN" || die "cannot read $STATE"
+    while IFS=$'\t' read -r synced_plain synced_copy path; do
+      path_check "$path"
+      hash_check "$synced_plain" "$path"
+      hash_check "$synced_copy" "$path"
+      SYNCED_PLAIN[$path]=$synced_plain SYNCED_COPY[$path]=$synced_copy
+    done <"$SCAN"
+    [[ -z $synced_plain ]] || die "incomplete record in $STATE"
+  fi
+  ((${#PLAIN[@]} + ${#COPY[@]} + ${#SYNCED_PLAIN[@]})) || return 0
+  printf '%s\0' "${!PLAIN[@]}" "${!COPY[@]}" "${!SYNCED_PLAIN[@]}" | sort -zu >"$SCAN" || die "cannot sort private paths"
+  mapfile -d '' -t PATHS <"$SCAN"
+  for path in "${PATHS[@]}"; do
+    [[ -n ${PLAIN[$path]-} || ! -e $path ]] || die "private file missing from scan: $path. Check whether Git tracks it."
+    [[ -n ${COPY[$path]-} || ! -e $COPY_DIR/$path.age ]] || die "encrypted copy missing from scan: $path"
+  done
+}
+
+path_classify() {
+  local plain=${PLAIN[$1]-} copy=${COPY[$1]-} synced_plain=${SYNCED_PLAIN[$1]-} synced_copy=${SYNCED_COPY[$1]-}
+  if [ -z "$plain$copy" ]; then CLASS=gone
+  elif [ "$plain" = "$synced_plain" ] && [ "$copy" = "$synced_copy" ]; then CLASS=clean
+  elif [ "$copy" = "$synced_copy" ]; then CLASS=local
+  elif [ "$plain" = "$synced_plain" ]; then CLASS=remote
+  else CLASS=both
+  fi
+}
+
+path_record() {
+  if [ -n "${PLAIN[$1]-}${COPY[$1]-}" ]; then
+    SYNCED_PLAIN[$1]=${PLAIN[$1]-} SYNCED_COPY[$1]=${COPY[$1]-}
+  else
+    unset 'SYNCED_PLAIN[$1]' 'SYNCED_COPY[$1]'
+  fi
+  STATE_CHANGED=1
+}
+
+state_save() {
+  ((STATE_CHANGED)) || return 0
+  local path
+  tmp_create "$STATE"
+  for path in "${!SYNCED_PLAIN[@]}"; do
+    printf '%s\t%s\t%s\n' "${SYNCED_PLAIN[$path]}" "${SYNCED_COPY[$path]}" "$path"
+  done >"$TMP"
+  file_replace "$STATE"
+  STATE_CHANGED=0
+}
+
+copy_install() {
+  local copy=$COPY_DIR/$1.age hash
+  hash=$(git hash-object --no-filters -- "$TMP") || die "cannot hash new copy of $1"
+  hash_check "$hash" "$copy"
+  file_replace "$copy"
+  git --literal-pathspecs add -- "$copy"
+  COPY[$1]=$hash
+}
+
+file_encrypt() {
+  tmp_create "$COPY_DIR/$1.age"
+  age -e -R "$RECIPIENTS" -o "$TMP" -- "$1" || die "cannot encrypt $1"
+  copy_install "$1"
+  path_record "$1"
+  say "encrypted $1"
+}
+
+file_decrypt() {
+  tmp_create "$1"
+  age_decrypt -o "$TMP" -- "$COPY_DIR/$1.age" || die "cannot decrypt $1"
+  local hash
+  hash=$(git hash-object --no-filters -- "$TMP") || die "cannot hash new file $1"
+  hash_check "$hash" "$1"
+  file_replace "$1"
+  PLAIN[$1]=$hash
+  path_record "$1"
+  say "decrypted $1"
+}
+
+copy_remove() {
+  git --literal-pathspecs rm -q --cached --ignore-unmatch -- "$COPY_DIR/$1.age"
+  rm -f -- "$COPY_DIR/$1.age"
+  unset 'COPY[$1]'
+  path_record "$1"
+  say "removed encrypted copy of $1"
+}
+
+plain_remove() {
+  rm -f -- "$1"
+  unset 'PLAIN[$1]'
+  path_record "$1"
+  say "deleted $1"
+}
+
+conflict_report() {
+  local name local_action='keep your file' remote_action='use the encrypted copy'
+  printf -v name '%q' "$1"
+  [[ -n ${PLAIN[$1]-} ]] || local_action='delete the encrypted copy'
+  [[ -n ${COPY[$1]-} ]] || remote_action='delete your local file'
+  say "conflict: $1 changed locally and in $COPY_DIR"
+  say "$local_action: just private-encrypt --force $name"
+  say "$remote_action: just private-decrypt --force $name"
+}
+
+files_sync() {
+  local mode=$1 path hash
+  local -a todo=() check=() conflict=()
+  shift
+  if (($#)); then
+    [[ $# == 2 && $1 == --force && -n ${2:-} ]] || die "usage: private $mode [--force <path>]"
+    path=${2#./}
+    path_check "$path"
+  fi
+  files_scan
+  if (($#)); then
+    [[ -n ${PLAIN[$path]-}${COPY[$path]-} ]] || die "no private file $path"
+    if [[ -z ${SYNCED_PLAIN[$path]-} ]]; then
+      [[ $mode != decrypt || -n ${COPY[$path]-} ]] || die "no encrypted copy of $path; keeping local file"
+      [[ $mode != encrypt || -n ${PLAIN[$path]-} ]] || die "no local file $path; keeping encrypted copy"
+    fi
+    todo=("$path")
+  else
+    for path in "${PATHS[@]}"; do
+      path_classify "$path"
+      case $mode:$CLASS in
+        *:gone) path_record "$path" ;;
+        encrypt:local | decrypt:remote) todo+=("$path") ;;
+        *:both)
+          if [[ -n ${PLAIN[$path]-} && -n ${COPY[$path]-} ]]; then check+=("$path")
+          else conflict+=("$path")
+          fi
+          ;;
+      esac
+    done
+  fi
+  if ((${#check[@]})) || [[ $mode == decrypt && ${#todo[@]} -gt 0 ]]; then identity_load; fi
+  for path in "${check[@]}"; do
+    hash=$(age_decrypt -- "$COPY_DIR/$path.age" | git hash-object --stdin --no-filters) || die "cannot compare encrypted copy of $path"
+    hash_check "$hash" "$path"
+    if [[ $hash == "${PLAIN[$path]}" ]]; then path_record "$path"; else conflict+=("$path"); fi
+  done
+  if [ "$mode" = encrypt ] && ((${#todo[@]})); then
+    [ -n "$(recipients_list)" ] || die "no recipients in $RECIPIENTS. Run: just setup"
+    key_find || say "warning: none of your keys is a recipient, you cannot decrypt these"
+  fi
+  for path in "${todo[@]}"; do
+    case $mode:${PLAIN[$path]:+plain}:${COPY[$path]:+copy} in
+      encrypt:plain:*) file_encrypt "$path" ;;
+      encrypt:*) copy_remove "$path" ;;
+      decrypt:*:copy) file_decrypt "$path" ;;
+      decrypt:*) plain_remove "$path" ;;
+    esac
+  done
+  state_save
+  ((${#conflict[@]})) || return 0
+  for path in "${conflict[@]}"; do conflict_report "$path"; done
+  exit 1
+}

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# private: private files stay local as plaintext; git tracks age-encrypted copies under .encrypted/.
-# .git/private-state records the plaintext and copy hash of each path at its last sync.
+# Sync private files with .encrypted/. Usage: script/private help
 set -Eeuo pipefail
 
 COPY_DIR=.encrypted
 RECIPIENTS=$COPY_DIR/recipients
-# keep in sync with .gitignore
+# Keep in sync with .gitignore and path_check in script/private-sync.
 PRIVATE=(':(glob)**/.env' ':(glob)**/.env.*' ':(glob)**/*.private' ':(glob)**/*.private.*'
   ':(exclude,glob)**/*.example' ":(exclude)$COPY_DIR" ':(exclude).direnv')
 AGE_KEY=${XDG_CONFIG_HOME:-$HOME/.config}/age/key.txt
@@ -15,8 +14,8 @@ usage() {
 usage: script/private <command>
   setup              install the git hooks, select a key, decrypt the private files
   status             show the private files that are different from .encrypted/
-  encrypt [--force]  encrypt local changes (--force: local files replace changed encrypted copies)
-  decrypt [--force]  decrypt changes in .encrypted/ (--force: encrypted copies replace all local changes)
+  encrypt [--force <path>]  encrypt local changes, or keep the local version of one path
+  decrypt [--force <path>]  decrypt changes, or use the encrypted version of one path
   key-add <key>      give a key access: age1..., "ssh-ed25519 ...", or a key file
   reencrypt          encrypt all files again for the keys in .encrypted/recipients
   remove <path>      remove a private file and its encrypted copy
@@ -31,82 +30,6 @@ EOF
 say() { printf 'private: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
 tty_available() { { : </dev/tty; } 2>/dev/null; }
-
-TMP='' TMP_FILES=()
-tmp_cleanup() { rm -f -- ${TMP_FILES[@]+"${TMP_FILES[@]}"}; }
-trap tmp_cleanup EXIT
-tmp_create() { # next to its final path, so that mv replaces the file atomically
-  local dir
-  dir=$(dirname -- "$1")
-  mkdir -p -- "$dir"
-  TMP=$(mktemp -- "$dir/.private-tmp.XXXXXX")
-  TMP_FILES+=("$TMP")
-}
-
-declare -A PLAIN=() COPY=() SYNCED_PLAIN=() SYNCED_COPY=()
-PATHS=() STATE_CHANGED=0
-
-hashes_read() { # hashes_read <array> <prefix> <suffix> <paths...>
-  local -n into=$1
-  local prefix=$2 suffix=$3 i
-  shift 3
-  (($#)) || return 0
-  local -a paths=("$@") files=("${@/#/$prefix}") hashes
-  mapfile -t hashes < <(printf '%s\n' "${files[@]/%/$suffix}" | git hash-object --no-filters --stdin-paths)
-  # shellcheck disable=SC2034 # nameref
-  for i in "${!paths[@]}"; do into[${paths[$i]}]=${hashes[$i]}; done
-}
-
-files_scan() {
-  local -a plains=() copies=()
-  local path synced_plain synced_copy
-  PLAIN=() COPY=() SYNCED_PLAIN=() SYNCED_COPY=() PATHS=()
-  mapfile -d '' -t plains < <(git ls-files -z --others -- "${PRIVATE[@]}")
-  for path in ${plains[@]+"${plains[@]}"}; do
-    [[ $path != *[$'\t\n']* ]] || die "unsupported file name (tab or newline): $path"
-  done
-  [ ! -d "$COPY_DIR" ] || mapfile -d '' -t copies < <(find "$COPY_DIR" -type f -name '*.age' -printf '%P\0')
-  hashes_read PLAIN '' '' ${plains[@]+"${plains[@]}"}
-  hashes_read COPY "$COPY_DIR/" .age ${copies[@]+"${copies[@]%.age}"}
-  if [ -f "$STATE" ]; then
-    while IFS=$'\t' read -r synced_plain synced_copy path; do
-      SYNCED_PLAIN[$path]=$synced_plain SYNCED_COPY[$path]=$synced_copy
-    done <"$STATE"
-  fi
-  ((${#PLAIN[@]} + ${#COPY[@]} + ${#SYNCED_PLAIN[@]} == 0)) ||
-    mapfile -d '' -t PATHS < <(printf '%s\0' "${!PLAIN[@]}" "${!COPY[@]}" "${!SYNCED_PLAIN[@]}" | sort -zu)
-}
-
-# an empty hash means absent, so new and deleted files take the same branches
-path_classify() {
-  local plain=${PLAIN[$1]-} copy=${COPY[$1]-} synced_plain=${SYNCED_PLAIN[$1]-} synced_copy=${SYNCED_COPY[$1]-}
-  if [ -z "$plain$copy" ]; then CLASS=gone
-  elif [ "$plain" = "$synced_plain" ] && [ "$copy" = "$synced_copy" ]; then CLASS=clean
-  elif [ "$copy" = "$synced_copy" ]; then CLASS=local
-  elif [ "$plain" = "$synced_plain" ]; then CLASS=remote
-  else CLASS=both
-  fi
-}
-
-path_record() {
-  if [ -n "${PLAIN[$1]-}${COPY[$1]-}" ]; then
-    SYNCED_PLAIN[$1]=${PLAIN[$1]-} SYNCED_COPY[$1]=${COPY[$1]-}
-  else
-    unset 'SYNCED_PLAIN[$1]' 'SYNCED_COPY[$1]'
-  fi
-  STATE_CHANGED=1
-}
-
-state_save() {
-  ((STATE_CHANGED)) || return 0
-  local path
-  tmp_create "$STATE"
-  for path in "${!SYNCED_PLAIN[@]}"; do
-    printf '%s\t%s\t%s\n' "${SYNCED_PLAIN[$path]}" "${SYNCED_COPY[$path]}" "$path"
-  done >"$TMP"
-  mv -f -- "$TMP" "$STATE"
-  STATE_CHANGED=0
-}
 
 recipients_list() { [ -f "$RECIPIENTS" ] && awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$RECIPIENTS"; }
 
@@ -175,107 +98,31 @@ age_decrypt() {
   if [ -n "$IDENTITY" ]; then age -d -i <(printf '%s\n' "$IDENTITY") "$@"; else age -d -i "$KEY_PATH" "$@"; fi
 }
 
-file_encrypt() {
-  local copy=$COPY_DIR/$1.age
-  tmp_create "$copy"
-  age -e -R "$RECIPIENTS" -o "$TMP" -- "$1" || die "cannot encrypt $1"
-  mv -f -- "$TMP" "$copy"
-  git add -- "$copy"
-  COPY[$1]=$(git hash-object --no-filters -- "$copy")
-  path_record "$1"
-  say "encrypted $1"
-}
-
-file_decrypt() {
-  tmp_create "$1"
-  age_decrypt -o "$TMP" -- "$COPY_DIR/$1.age" || die "cannot decrypt $1"
-  mv -f -- "$TMP" "$1"
-  PLAIN[$1]=$(git hash-object --no-filters -- "$1")
-  path_record "$1"
-  say "decrypted $1"
-}
-
-copy_remove() {
-  rm -f -- "$COPY_DIR/$1.age"
-  git rm -q --cached --ignore-unmatch -- "$COPY_DIR/$1.age"
-  rmdir -p -- "$(dirname -- "$COPY_DIR/$1")" 2>/dev/null || true
-  unset 'COPY[$1]'
-  path_record "$1"
-  say "removed encrypted copy of $1"
-}
-
-plain_remove() {
-  rm -f -- "$1"
-  unset 'PLAIN[$1]'
-  path_record "$1"
-  say "deleted $1"
-}
-
-# both sides exist but were never synced here: equal content only needs a record
-copy_matches() { cmp -s -- "$1" <(age_decrypt -- "$COPY_DIR/$1.age") && path_record "$1"; }
-
-files_sync() { # files_sync encrypt|decrypt [--force]
-  local mode=$1 force=0 arg path
-  shift
-  for arg; do [ "$arg" = --force ] || die "usage: private $mode [--force]"; force=1; done
-  files_scan
-  local -a todo=() check=() conflict=()
-  for path in ${PATHS[@]+"${PATHS[@]}"}; do
-    path_classify "$path"
-    case $mode:$CLASS in
-      *:gone) path_record "$path" ;;
-      encrypt:local | decrypt:remote) todo+=("$path") ;;
-      # --force resets local edits and deletions, but never deletes a file that has no encrypted copy
-      decrypt:local) if ((force)) && [ -n "${COPY[$path]-}" ]; then todo+=("$path"); fi ;;
-      *:both)
-        if ((force)); then todo+=("$path")
-        elif [ -n "${PLAIN[$path]-}" ] && [ -n "${COPY[$path]-}" ]; then check+=("$path")
-        else conflict+=("$path")
-        fi
-        ;;
-    esac
-  done
-  if ((${#check[@]})) || [[ $mode == decrypt && ${#todo[@]} -gt 0 ]]; then identity_load || { state_save; exit 1; }; fi
-  for path in ${check[@]+"${check[@]}"}; do copy_matches "$path" || conflict+=("$path"); done
-  if [ "$mode" = encrypt ] && ((${#todo[@]})); then
-    [ -n "$(recipients_list)" ] || die "no recipients in $RECIPIENTS. Run: just setup"
-    key_find || say "warning: none of your keys is a recipient, you cannot decrypt these"
-  fi
-  for path in ${todo[@]+"${todo[@]}"}; do
-    case $mode:${PLAIN[$path]:+plain}:${COPY[$path]:+copy} in
-      encrypt:plain:*) file_encrypt "$path" ;;
-      encrypt:*) copy_remove "$path" ;;
-      decrypt:*:copy) file_decrypt "$path" ;;
-      decrypt:*) plain_remove "$path" ;;
-    esac
-  done
-  state_save
-  ((${#conflict[@]})) || return 0
-  for path in "${conflict[@]}"; do say "conflict: $path changed locally and in $COPY_DIR"; done
-  die "to keep your file: just private-encrypt --force. To use the encrypted copy: just private-decrypt --force"
-}
-
 cmd_status() {
   files_scan
-  local path hint dirty=0
-  for path in ${PATHS[@]+"${PATHS[@]}"}; do
+  local path name hint dirty=0
+  local -a tracked
+  for path in "${PATHS[@]}"; do
+    printf -v name '%q' "$path"
     path_classify "$path"
     case $CLASS:${PLAIN[$path]:+p}${COPY[$path]:+c} in
       clean:* | gone:*) continue ;;
-      local:p*) hint="changed here. The next commit encrypts it." ;;
-      local:c) hint="removed here. The next commit removes the encrypted copy. To restore it: just private-decrypt --force" ;;
+      local:p) hint="new here. The next commit encrypts it." ;;
+      local:pc) hint="changed here. To discard local edits: just private-decrypt --force $name" ;;
+      local:c) hint="removed here. The next commit removes the encrypted copy. To restore it: just private-decrypt --force $name" ;;
       remote:*c) hint="changed in $COPY_DIR. Run: just private-decrypt" ;;
-      remote:p) hint="removed from $COPY_DIR. Run just private-decrypt to remove it here." ;;
+      remote:p) hint="removed from $COPY_DIR. Run just private-decrypt to remove it here, or just private-encrypt --force $name to keep it." ;;
       both:pc) hint="not synchronized here, or changed on both sides. Run: just private-decrypt" ;;
-      both:*) hint="conflict. To keep your file: just private-encrypt --force. To use the encrypted copy: just private-decrypt --force" ;;
+      both:*) conflict_report "$path"; dirty=1; continue ;;
     esac
     printf '%s  %s\n' "$path" "$hint"
     dirty=1
   done
-  while IFS= read -r -d '' path; do
-    printf '%s  plaintext tracked by git! run: git rm --cached -- %q\n' "$path" "$path"
+  paths_read tracked 'tracked private files' git ls-files -z -- "${PRIVATE[@]}"
+  for path in "${tracked[@]}"; do
+    printf '%s  plaintext tracked by git! run: git --literal-pathspecs rm --cached -- %q\n' "$path" "$path"
     dirty=1
-  done < <(git ls-files -z -- "${PRIVATE[@]}")
+  done
   ((dirty)) || echo "all private files in sync"
   if key_find; then echo "key: $KEY_PATH"; else echo "key: none of your keys is a recipient. Run: just setup"; fi
 }
@@ -290,11 +137,8 @@ cmd_reencrypt() {
     copy=$COPY_DIR/$path.age
     tmp_create "$copy"
     age_decrypt -- "$copy" | age -e -R "$RECIPIENTS" -o "$TMP" || die "cannot re-encrypt $copy"
-    mv -f -- "$TMP" "$copy"
-    git add -- "$copy"
     old=${COPY[$path]}
-    COPY[$path]=$(git hash-object --no-filters -- "$copy")
-    # same content: move a current sync record to the new copy
+    copy_install "$path"
     if [ "${SYNCED_COPY[$path]-}" = "$old" ]; then SYNCED_COPY[$path]=${COPY[$path]} STATE_CHANGED=1; fi
   done
   state_save
@@ -311,7 +155,9 @@ cmd_key_add() {
     die "cannot add $LABEL: age cannot mix post-quantum and classic keys. ssh keys are classic; make age keys with: age-keygen -pq=false"
   fi
   # resolve our own key first: the new key can read nothing until the re-encryption
-  if [ -n "$(find "$COPY_DIR" -name '*.age' -print -quit 2>/dev/null)" ]; then
+  local -a copies=()
+  copies_read copies
+  if ((${#copies[@]})); then
     if key_find && identity_load; then access=yes; else access=no; fi
   fi
   mkdir -p -- "$COPY_DIR"
@@ -331,6 +177,7 @@ cmd_key_add() {
 cmd_remove() {
   (($# == 1)) || die "usage: private remove <path>"
   local path=${1#./}
+  path_check "$path"
   files_scan
   [ -n "${PLAIN[$path]-}${COPY[$path]-}" ] || die "no private file $path"
   [ -z "${COPY[$path]-}" ] || copy_remove "$path"
@@ -379,7 +226,7 @@ cmd_setup() {
 hook_pre_commit() {
   local -a staged=()
   local path
-  mapfile -d '' -t staged < <(git diff --cached --name-only -z --diff-filter=ACMR -- "${PRIVATE[@]}")
+  paths_read staged 'staged private files' git diff --cached --name-only -z --diff-filter=ACMRT -- "${PRIVATE[@]}"
   if ((${#staged[@]})); then
     say "refusing to commit plaintext: ${staged[*]}"
     die "unstage with: git rm --cached -- <path>"
@@ -387,7 +234,7 @@ hook_pre_commit() {
   # `git commit <paths>` commits a temporary index: encrypted copies staged into it would not reach the real index
   if [[ ${GIT_INDEX_FILE:-} == */next-index-* ]]; then
     files_scan
-    for path in ${PATHS[@]+"${PATHS[@]}"}; do
+    for path in "${PATHS[@]}"; do
       path_classify "$path"
       [[ $CLASS != local && $CLASS != both ]] || die "private files changed. Run \`just private-encrypt\` first, or commit without paths."
     done
@@ -399,10 +246,7 @@ hook_pre_commit() {
 cmd_hook() {
   case ${1:-} in
     pre-commit) hook_pre_commit ;;
-    # restoring must never fail a checkout, merge or rebase
-    post-checkout | post-merge | post-rewrite | post-commit)
-      (trap tmp_cleanup EXIT && files_sync decrypt) || say "not all private files are decrypted. Run: just private-decrypt"
-      ;;
+    post-checkout | post-merge | post-rewrite | post-commit) files_sync decrypt ;;
     *) die "unknown hook: ${1:-}" ;;
   esac
 }
@@ -412,6 +256,7 @@ case ${1:-} in '' | -h | --help | help) usage; exit 0 ;; esac
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git work tree"
 cd -- "$ROOT"
 STATE=$(git rev-parse --git-path private-state)
+source script/private-sync
 cmd=$1
 shift
 case $cmd in
