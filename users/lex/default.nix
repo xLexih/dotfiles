@@ -1,17 +1,15 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
-}: let
-  otrust = inputs.otrust.packages.${pkgs.stdenv.hostPlatform.system}.default;
-in {
-  users.groups.otrust = {};
-
+}: {
   users.users.lex = {
     isNormalUser = true;
-    extraGroups = ["wheel" "video" "audio" "networkmanager" "docker" "libvirtd" "otrust"];
+    extraGroups =
+      ["wheel" "video" "audio" "networkmanager"]
+      ++ lib.optional config.modules.software.docker.enable "docker"
+      ++ lib.optional config.modules.software.virtual-machine.enable "libvirtd";
   };
 
   # `nh os switch` and friends work from any directory.
@@ -35,22 +33,12 @@ in {
     waydroid.enable = true;
   };
 
-  modules.services.project-cleanup.enable = true;
-
-  systemd.services.otrust = {
-    description = "oTrust client";
-    wants = ["network-online.target"];
-    after = ["network-online.target"];
-    wantedBy = ["multi-user.target"];
-    serviceConfig = {
-      ExecStart = "${lib.getExe otrust} daemon --config ${config.users.users.lex.home}/.config/otrust/client.rhai";
-      Restart = "on-failure";
-      RestartSec = 2;
-      KillSignal = "SIGTERM";
-      TimeoutStopSec = 15;
-      NoNewPrivileges = true;
-      ProtectHome = "read-only";
-      PrivateTmp = true;
+  modules.services = {
+    project-cleanup.enable = true;
+    otrust = {
+      enable = true;
+      user = "lex";
+      configFile = "${config.users.users.lex.home}/.config/otrust/client.rhai";
     };
   };
 

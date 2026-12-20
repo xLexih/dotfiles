@@ -50,7 +50,7 @@ in {
     android-tools
     ani-cli
     git-sign
-    inputs.otrust.packages.${pkgs.stdenv.hostPlatform.system}.default
+    just
 
     # kubernetes
     cilium-cli
