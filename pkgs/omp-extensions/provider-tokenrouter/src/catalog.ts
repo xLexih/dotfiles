@@ -1,142 +1,108 @@
-import type {Model} from "@oh-my-pi/pi-ai";
+import type {Model, ModelCost} from "@oh-my-pi/pi-ai";
+import type {ProviderModelConfig} from "@oh-my-pi/pi-coding-agent";
+import {finiteNumber, json, record} from "../../shared/index";
+import {costBuild} from "./pricing.ts";
 
-/**
- * TokenRouter serves upstream chat-completions APIs behind an OpenAI-compatible
- * proxy at `https://api.tokenrouter.com/v1`. Pricing comes from TokenRouter's
- * model pages; context/output ceilings come from the upstream model card or
- * the GPU provider serving it.
- *
- * Per-model cost and context overrides are applied only when the model id
- * matches exactly — `fetchDynamicModels` filters the upstream `/v1/models`
- * payload through `coerceTokenrouterModel` so the overrides stay auditable.
- */
-export interface TokenrouterModelDescriptor {
+export const BASE_URL = "https://api.tokenrouter.com/v1";
+const PRICING_URL = "https://tokenrouter-backend-api.tokenrouter.com/backend-api/api/pricing?sort_type=1";
+
+type Route = {
 	id: string;
-	name: string;
-	/** Total context window from the upstream model card. */
-	contextWindow: number;
-	/** Output cap baked into the registration. Acts as a verbosity brake on
-	 * the free route and prevents a 131k single-turn response from starving
-	 * later turns. */
-	maxTokens: number;
-	/** USD per 1M tokens; OMP only displays cost totals. */
-	cost: {input: number; output: number; cacheRead: number; cacheWrite: number};
-	reasoning: boolean;
-	input: ("text" | "image")[];
-	highContextWarnTokens: number;
-	highContextHint: "preferred" | "acceptable" | "avoid";
+	api: "openai-completions" | "openai-responses";
+	access: Record<string, unknown>;
+	cost: ModelCost;
+};
+
+function accessParse(body: unknown) {
+	const response = record(body);
+	if (!Array.isArray(response?.data) || response.error || response.success === false || response.has_more) {
+		throw new Error("Invalid TokenRouter model list");
+	}
+	const access = new Map<string, Record<string, unknown>>();
+	for (const entry of response.data) {
+		const row = record(entry);
+		if (typeof row?.id !== "string" || !row.id.trim() || row.id !== row.id.trim()) {
+			throw new Error("Invalid TokenRouter model ID");
+		}
+		if (!access.has(row.id)) access.set(row.id, row);
+	}
+	return access;
 }
 
-/**
- * Curated catalog. TokenRouter does not publish per-model context/output on
- * its gateway page, so the numbers come from the upstream model card and the
- * third-party NIM/HF configs that serve the same weights.
- *
- * Both entries are reasoning-capable. The free `glm-5.3-free` route is
- * upstream-served GLM-5.3 (architectural max 1,048,576 tokens); the paid
- * `glm-5.3-flash` shares the same upstream model with a different serving
- * profile. A 16,384 `maxTokens` cap keeps free-tier turns from self-correcting
- * into 12k-character rambles.
- */
-export const TOKENROUTER_MODELS: readonly TokenrouterModelDescriptor[] = [
-	{
-		id: "z-ai/glm-5.3-free",
-		name: "GLM 5.3 Free",
-		// Upstream Z.AI / GLM-5.3: max_position_embeddings = 1,048,576.
-		contextWindow: 1_048_576,
-		maxTokens: 16_384,
-		// Free through 2026-09-04; verified 200 OK on 2026-09-02.
-		cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
-		reasoning: true,
-		input: ["text"],
-		highContextWarnTokens: 200_000,
-		highContextHint: "acceptable",
-	},
-	{
-		id: "z-ai/glm-5.3-flash",
-		name: "GLM 5.3 Flash",
-		contextWindow: 1_048_576,
-		maxTokens: 16_384,
-		// TokenRouter paid tier: $0.075 in / $0.250 out per 1M.
-		cost: {input: 0.075, output: 0.25, cacheRead: 0, cacheWrite: 0},
-		reasoning: true,
-		input: ["text"],
-		highContextWarnTokens: 200_000,
-		highContextHint: "acceptable",
-	},
-];
-
-const DESCRIPTORS_BY_ID = new Map(TOKENROUTER_MODELS.map(d => [d.id, d]));
-
-/** Return the descriptor for a known id, or `undefined` if not curated. */
-export function getTokenrouterDescriptor(id: string): TokenrouterModelDescriptor | undefined {
-	return DESCRIPTORS_BY_ID.get(id);
+function apiSelect(advertised: unknown, allowed: unknown): Route["api"] | undefined {
+	if (!Array.isArray(advertised) || (allowed !== undefined && !Array.isArray(allowed))) return;
+	for (const type of ["openai", "openai-response"]) {
+		if (advertised.includes(type) && (!allowed || allowed.includes(type))) {
+			return type === "openai" ? "openai-completions" : "openai-responses";
+		}
+	}
 }
 
-/** Build a typed `Model<"openai-completions">` entry for OMP's registry. */
-export function buildTokenrouterModel(descriptor: TokenrouterModelDescriptor): Model<"openai-completions"> {
+export async function routesFetch(key?: string, fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<Route[]> {
+	const token = key?.trim();
+	if (!token) return [];
+	const options = {signal, redirect: "error", credentials: "omit"} as const;
+	const access = accessParse(await json(`${BASE_URL}/models`, {
+		...options,
+		headers: {Authorization: `Bearer ${token}`},
+	}, fetchImpl));
+	if (!access.size) return [];
+
+	const pricing = record(await json(PRICING_URL, options, fetchImpl));
+	const ratio = finiteNumber(record(pricing?.group_ratio)?.default);
+	const tiers = record(pricing?.tiered_pricing);
+	if (pricing?.success !== true || pricing.error || !Array.isArray(pricing.data) ||
+		(pricing.tiered_pricing !== undefined && !tiers) || ratio === undefined || ratio <= 0) {
+		throw new Error("Invalid TokenRouter pricing catalog");
+	}
+	const routes: Route[] = [];
+	for (const item of pricing.data) {
+		const row = record(item);
+		if (typeof row?.model_name !== "string" || !row.model_name.trim()) {
+			throw new Error("Invalid TokenRouter pricing row");
+		}
+		const id = row.model_name;
+		const entry = access.get(id);
+		if (!entry || row.tags !== "Text" || finiteNumber(row.quota_type) !== 0) continue;
+		const api = apiSelect(row.supported_endpoint_types, entry.supported_endpoint_types);
+		if (!api || !Array.isArray(row.enable_groups) || !row.enable_groups.includes("default")) continue;
+		const tier = tiers && Object.hasOwn(tiers, id) ? tiers[id] : undefined;
+		routes.push({id, api, access: entry, cost: costBuild(row, ratio, tier)});
+		access.delete(id);
+	}
+	return routes;
+}
+
+function limitParse(value: unknown): number | undefined {
+	const limit = finiteNumber(value);
+	if (limit !== undefined && Number.isSafeInteger(limit) && limit > 0) return limit;
+}
+
+type Reference = Pick<Model, "contextWindow" | "maxTokens" | "input" | "reasoning" | "supportsTools">;
+
+export function modelBuild({id, api, access, cost}: Route, reference?: Reference) {
+	// OMP 19's custom-model defaults apply when neither source specifies limits.
+	const contextWindow = limitParse(access.context_length) ?? reference?.contextWindow ?? 128_000;
+	const outputLimit = limitParse(access.max_output_tokens) ?? reference?.maxTokens ?? 16_384;
+	const modalities = access.input_modalities ?? reference?.input;
+	const reasoning = access.reasoning ?? access.supports_reasoning;
 	return {
-		id: descriptor.id,
-		name: descriptor.name,
-		provider: "tokenrouter",
-		baseUrl: "https://api.tokenrouter.com/v1",
-		api: "openai-completions",
-		reasoning: descriptor.reasoning,
-		input: descriptor.input,
-		cost: descriptor.cost,
-		contextWindow: descriptor.contextWindow,
-		maxTokens: descriptor.maxTokens,
-		// OMP reads these off the model entry; high-context is a hint, not a
-		// hard cap. `acceptable` is the safe default for a model that handles
-		// 200k+ cleanly but loses focus past 200k in long sessions.
-		highContextWarnTokens: descriptor.highContextWarnTokens,
-		highContextHint: descriptor.highContextHint,
-	} as Model<"openai-completions">;
-}
-
-/**
- * Pick the static curated list when no dynamic fetch ran. `fetchDynamicModels`
- * always returns the live catalog (filtered to descriptors when available);
- * this list is the static fallback for the moment between registration and
- * the first model discovery call.
- */
-export function staticTokenrouterModels(): Model<"openai-completions">[] {
-	return TOKENROUTER_MODELS.map(buildTokenrouterModel);
-}
-
-/** Filter raw `/v1/models` entries to only those we have a descriptor for. */
-export function filterTokenrouterIds(rawIds: readonly string[]): TokenrouterModelDescriptor[] {
-	const seen = new Set<string>();
-	const out: TokenrouterModelDescriptor[] = [];
-	for (const id of rawIds) {
-		const d = DESCRIPTORS_BY_ID.get(id);
-		if (d && !seen.has(id)) {
-			seen.add(id);
-			out.push(d);
-		}
-	}
-	return out;
-}
-
-/**
- * Convert a raw `/v1/models` payload into the curated catalog.
- *
- * Strategy: intersect the live model ids with our static descriptor list. If
- * a curated entry exists for a live id, use the descriptor's hard-coded
- * context/output/cost (we have ground-truth from upstream model cards). If
- * no descriptor matches, drop the model — TokenRouter's catalog has 130+
- * models and we only want to register the two curated ones.
- */
-export function parseTokenrouterModels(body: unknown): Model<"openai-completions">[] {
-	if (!body || typeof body !== "object") return [];
-	if (!("data" in body)) return [];
-	const data = (body as Record<string, unknown>).data;
-	if (!Array.isArray(data)) return [];
-	const ids: string[] = [];
-	for (const entry of data) {
-		if (entry && typeof entry === "object" && "id" in entry && typeof entry.id === "string") {
-			ids.push(entry.id);
-		}
-	}
-	return filterTokenrouterIds(ids).map(buildTokenrouterModel);
+		id,
+		name: typeof access.name === "string" && access.name.trim() ? access.name.trim() : id,
+		api,
+		cost,
+		contextWindow,
+		maxTokens: Math.min(contextWindow, outputLimit),
+		input: Array.isArray(modalities) && modalities.includes("image") ? ["text", "image"] : ["text"],
+		reasoning: typeof reasoning === "boolean" ? reasoning : reference?.reasoning,
+		supportsTools: typeof access.supports_tools === "boolean" ? access.supports_tools : reference?.supportsTools,
+		preferWebsockets: false,
+		compat: api === "openai-completions" ? {
+			supportsStore: false,
+			supportsDeveloperRole: false,
+			supportsUsageInStreaming: true,
+			supportsStrictMode: false,
+			maxTokensField: "max_tokens",
+		} : {supportsStore: false, supportsConfigurationUpdate: false, supportsSteering: false},
+	} satisfies ProviderModelConfig & {supportsTools?: boolean};
 }
