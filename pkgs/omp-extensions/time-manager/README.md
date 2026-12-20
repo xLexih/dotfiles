@@ -7,10 +7,12 @@ status bar:
 Total 1:22 · Task 0:12
 ```
 
-`Task duration` resets when each provider request begins and stops when its streamed
-assistant message completes. `Total duration` begins when the original prompt is
-submitted and stops only when the agent loop fully settles, including model calls,
-tool execution, retries, and continuations. The completed values remain visible until
-the next prompt resets them. Turn completion and OMP's authoritative idle state are
-used as fallbacks so a delayed lifecycle notification cannot leave either timer running.
-Cancelling an in-flight assistant request freezes both values immediately.
+`Total` counts from prompt preparation through the end of the run, including tools,
+retries, and pauses for background work. `Task` counts the latest provider request
+until the assistant message or turn ends. Cancelling an assistant response freezes
+both values. Completed times stay visible until the next run or session reset.
+
+OMP 19 can stop streaming between loops. Only a final `agent_end` without
+[`willContinue`](https://github.com/can1357/oh-my-pi/blob/v19.0.0/packages/coding-agent/src/extensibility/shared-events.ts#L219-L235)
+ends the total timer normally. The extension uses a [managed timer](https://github.com/can1357/oh-my-pi/blob/v19.0.0/docs/extensions.md#background-work-ctxsetinterval--ctxsettimeout)
+only while a run is active in the UI.
