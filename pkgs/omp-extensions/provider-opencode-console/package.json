@@ -1,0 +1,21 @@
+{
+  "name": "omp-provider-opencode-console",
+  "version": "1.0.0",
+  "description": "Opt-in OpenCode Console pay-as-you-go chat models for Oh My Pi",
+  "homepage": "https://opencode.ai/docs/console/harnesses/",
+  "type": "module",
+  "main": "./src/index.ts",
+  "files": ["src"],
+  "omp": {
+    "extensions": ["./src/index.ts"]
+  },
+  "keywords": ["omp", "opencode", "console", "extension"],
+  "license": "MIT",
+  "peerDependencies": {
+    "@oh-my-pi/pi-ai": ">=19.0.0",
+    "@oh-my-pi/pi-coding-agent": ">=19.0.0"
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}
