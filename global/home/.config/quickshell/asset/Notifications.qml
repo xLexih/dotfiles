@@ -6,24 +6,23 @@ import Quickshell.Io
 import Quickshell.Services.Notifications
 import QtQuick
 import "." as Asset
+import "NotificationPolicy.mjs" as Policy
 
-// Owns the freedesktop notification server and the center's state. Every
-// notification is tracked (an untracked one is destroyed at once); transient
-// ones and reminder alerts only toast and are dismissed with their toast.
 Singleton {
     id: root
 
     readonly property var all: server.trackedNotifications.values
-    readonly property var listed: root.all.filter(n => !root.info(n).toastOnly)
+    readonly property var listed: root.all.filter(n => !root.info(n).toastOnly && !root.info(n).dismissedUntil)
+        .sort((a, b) => root.info(b).at - root.info(a).at || b.id - a.id)
     readonly property int count: root.listed.length
-    readonly property int unreadCount: root.listed.filter(n => root.unread[n.id]).length
-    readonly property bool anySnoozed: root.listed.some(n => root.info(n).snoozed > 0)
+    readonly property int unreadCount: root.listed.filter(n => root.info(n).unread).length
+    readonly property var pending: root.all.filter(n => root.info(n).dismissedUntil > 0)
 
     // Listed notifications by app, newest activity first.
     readonly property var groups: {
-        const byApp = {};
+        const byApp = Object.create(null);
         const order = [];
-        root.listed.slice().sort((a, b) => root.info(b).at - root.info(a).at).forEach(n => {
+        root.listed.forEach(n => {
             const app = n.appName || "Notification";
             if (!byApp[app]) {
                 byApp[app] = [];
@@ -35,19 +34,10 @@ Singleton {
     }
 
     property var toasts: []
-    // Per-notification state by id: `at` (arrival), `snoozed` (back at),
-    // `toastOnly` (never listed). `unread` marks arrivals the center hasn't
-    // shown yet.
     property var meta: ({})
-    property var unread: ({})
     property bool open: false
+    readonly property string focusedScreen: Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? ""
     property string openScreen: ""
-
-    // Saved in notifications.json.
-    property var muted: []
-    // 0: off, -1: until turned off, else the end in ms since epoch.
-    property real dndUntil: 0
-    readonly property bool dnd: root.dndUntil < 0 || root.dndUntil > Asset.Time.now
 
     function info(n) {
         return n ? root.meta[n.id] ?? {} : {};
@@ -59,15 +49,6 @@ Singleton {
         root.meta = meta;
     }
 
-    function setUnread(n, value) {
-        const unread = Object.assign({}, root.unread);
-        if (value)
-            unread[n.id] = true;
-        else
-            delete unread[n.id];
-        root.unread = unread;
-    }
-
     function isCritical(n) {
         return n?.urgency === NotificationUrgency.Critical;
     }
@@ -76,26 +57,39 @@ Singleton {
         return n.hints?.["x-reminder"] ?? "";
     }
 
-    function isMuted(app) {
-        return root.muted.indexOf(app) >= 0;
-    }
-
-    function toggleMute(app) {
-        if (root.isMuted(app)) {
-            root.muted = root.muted.filter(item => item !== app);
-        } else {
-            root.muted = root.muted.concat([app]);
-            root.listed.filter(n => n.appName === app).forEach(n => root.setUnread(n, false));
-            root.setToasts(root.toasts.filter(n => n.appName !== app));
+    function present(n, restored = null) {
+        const now = Date.now();
+        const rules = Asset.NotificationRules;
+        const choice = Policy.presentation(rules.rule(n.appName || "Notification"), {
+            critical: root.isCritical(n),
+            reminder: root.reminderOf(n) !== "",
+            transient: n.transient,
+            open: root.open,
+            dnd: rules.dndUntil === -1 || rules.dndUntil > now,
+            restored,
+            visible: root.toasts.includes(n)
+        }, now);
+        if (choice.drop) {
+            root.dismiss(n);
+            return;
         }
-        root.save();
+        root.setInfo(n, {
+            at: restored?.at ?? now,
+            snoozed: restored?.snoozed ?? 0,
+            dismissedUntil: restored?.dismissedUntil ?? 0,
+            unread: choice.unread,
+            toastOnly: choice.toastOnly
+        });
+        if (choice.toast && !restored)
+            root.showToast(n);
+        else if (!choice.toast && root.toasts.includes(n))
+            root.hideToast(n);
+        Qt.callLater(root.historyTrim);
     }
 
-    function setDnd(until) {
-        root.dndUntil = until;
-        if (root.dnd)
-            root.setToasts(root.toasts.filter(n => root.isCritical(n)));
-        root.save();
+    function historyTrim() {
+        const expired = Policy.historyExpired(root.listed, root.meta, root.toasts, Asset.NotificationRules.settings, Date.now());
+        expired.forEach(n => n.expire());
     }
 
     // Toast-only notifications have nowhere else to go once their toast is
@@ -104,6 +98,7 @@ Singleton {
         const dropped = root.toasts.filter(n => list.indexOf(n) < 0);
         root.toasts = list;
         dropped.filter(n => root.info(n).toastOnly).forEach(n => root.dismiss(n));
+        Qt.callLater(root.historyTrim);
     }
 
     function showToast(n) {
@@ -120,22 +115,24 @@ Singleton {
             n.dismiss();
     }
 
-    function clearAll() {
-        root.listed.slice().forEach(n => root.dismiss(n));
+    function dismissalStart(items) {
+        if (!items.length)
+            return;
+        root.pending.forEach(n => root.dismiss(n));
+        const meta = Object.assign({}, root.meta);
+        const dismissedUntil = Date.now() + 8000;
+        items.forEach(n => meta[n.id] = Object.assign({}, meta[n.id], { dismissedUntil }));
+        root.meta = meta;
+        root.setToasts(root.toasts.filter(n => !root.info(n).dismissedUntil));
     }
 
-    function clearApp(app) {
-        root.listed.filter(n => (n.appName || "Notification") === app).forEach(n => root.dismiss(n));
+    function undo() {
+        root.pending.forEach(n => root.present(n, Object.assign({}, root.info(n), { dismissedUntil: 0 })));
     }
 
     function snooze(n, until) {
-        root.setInfo(n, { snoozed: until });
-        root.setUnread(n, false);
+        root.setInfo(n, { snoozed: until, unread: false });
         root.hideToast(n);
-    }
-
-    function unsnooze(n) {
-        root.setInfo(n, { snoozed: 0 });
     }
 
     // The default action, else the first one. Quickshell dismisses the
@@ -159,7 +156,12 @@ Singleton {
     function openOn(screenName) {
         root.openScreen = screenName;
         root.open = true;
-        root.unread = {};
+        const meta = Object.assign({}, root.meta);
+        for (const id in meta) {
+            if (meta[id].unread)
+                meta[id] = Object.assign({}, meta[id], { unread: false });
+        }
+        root.meta = meta;
         root.setToasts(root.toasts.filter(n => root.info(n).toastOnly));
     }
 
@@ -187,24 +189,6 @@ Singleton {
         return icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true);
     }
 
-    function save() {
-        settings.writeJson({ muted: root.muted, dndUntil: root.dndUntil });
-    }
-
-    Component.onCompleted: {
-        const data = settings.readJson({});
-        root.muted = Array.isArray(data.muted) ? data.muted : [];
-        root.dndUntil = typeof data.dndUntil === "number" ? data.dndUntil : 0;
-        // Toast-only notifications kept over a reload lost their toast with
-        // the old engine; nothing could show or close them any more.
-        Qt.callLater(() => root.all.filter(n => n.transient || root.reminderOf(n) !== "").forEach(n => root.dismiss(n)));
-    }
-
-    Asset.StateFile {
-        id: settings
-        name: "notifications.json"
-    }
-
     // Arrival times and unread marks survive config reloads, like the
     // notifications themselves (keepOnReload). JS objects can't cross the
     // reload into the new engine, so they travel as JSON.
@@ -214,16 +198,13 @@ Singleton {
         reloadableId: "notifications"
 
         property string meta: "{}"
-        property string unread: "{}"
 
         onReloaded: {
             root.meta = JSON.parse(session.meta);
-            root.unread = JSON.parse(session.unread);
         }
     }
 
     onMetaChanged: session.meta = JSON.stringify(root.meta)
-    onUnreadChanged: session.unread = JSON.stringify(root.unread)
 
     NotificationServer {
         id: server
@@ -239,57 +220,73 @@ Singleton {
 
         onNotification: n => {
             n.tracked = true;
-            if (n.lastGeneration)
+            if (n.lastGeneration) {
+                Qt.callLater(root.restore);
                 return;
-            const reminder = root.reminderOf(n) !== "";
-            const toastOnly = n.transient || reminder;
-            const muted = !reminder && root.isMuted(n.appName);
-            root.setInfo(n, { at: Date.now(), toastOnly });
-            if (!toastOnly && !muted && !root.open)
-                root.setUnread(n, true);
-            const quiet = muted || (root.dnd && !root.isCritical(n)) || (root.open && !toastOnly);
-            if (!quiet)
-                root.showToast(n);
-            else if (toastOnly)
+            }
+            const reminder = root.reminderOf(n);
+            if (reminder !== "" && !Asset.Reminders.acknowledge(reminder, n.hints?.["x-reminder-token"])) {
                 root.dismiss(n);
+                return;
+            }
+            root.present(n);
         }
     }
 
-    // Forget state of closed notifications. Their objects are destroyed, so
-    // the toast list must not keep them.
+    function restore() {
+        root.all.filter(n => n.lastGeneration).forEach(n => root.present(n, root.info(n)));
+    }
+
     Connections {
         target: server.trackedNotifications
 
-        function onValuesChanged() {
-            const alive = {};
-            root.all.forEach(n => alive[n.id] = true);
-            const keep = source => {
-                const kept = {};
-                for (const id in source) {
-                    if (alive[id])
-                        kept[id] = source[id];
-                }
-                return kept;
-            };
-            root.meta = keep(root.meta);
-            root.unread = keep(root.unread);
-            root.toasts = root.toasts.filter(n => root.all.indexOf(n) >= 0);
+        function onObjectRemovedPost(n) {
+            const meta = Object.assign({}, root.meta);
+            delete meta[n.id];
+            root.meta = meta;
+            if (root.toasts.includes(n))
+                root.toasts = root.toasts.filter(item => item !== n);
         }
     }
 
-    // Snoozed notifications come back as unread and toast again.
+    Connections {
+        target: Asset.NotificationRules
+
+        function onRuleChanged(app) {
+            root.all.filter(n => (n.appName || "Notification") === app).forEach(n => root.present(n, root.info(n)));
+        }
+
+        function onDndChanged() {
+            if (Asset.NotificationRules.dnd)
+                root.setToasts(root.toasts.filter(n => root.isCritical(n)));
+        }
+
+        function onLimitsChanged() {
+            root.historyTrim();
+        }
+    }
+
+    Connections {
+        target: Asset.Time
+
+        function onNowChanged() {
+            root.historyTrim();
+        }
+    }
+
+    Timer {
+        running: root.pending.length > 0
+        interval: Math.max(1, (root.info(root.pending[0]).dismissedUntil ?? 0) - Date.now())
+        onTriggered: root.pending.forEach(n => root.dismiss(n))
+    }
+
     Timer {
         interval: 15000
         repeat: true
-        running: root.anySnoozed
+        running: root.listed.some(n => root.info(n).snoozed > 0)
         onTriggered: {
             const now = Date.now();
-            root.listed.filter(n => root.info(n).snoozed > 0 && root.info(n).snoozed <= now).forEach(n => {
-                root.unsnooze(n);
-                root.setUnread(n, true);
-                if (!root.dnd || root.isCritical(n))
-                    root.showToast(n);
-            });
+            root.listed.filter(n => root.info(n).snoozed > 0 && root.info(n).snoozed <= now).forEach(n => root.present(n));
         }
     }
 
@@ -297,7 +294,7 @@ Singleton {
         target: "center"
 
         function toggle(): void {
-            root.toggleOn(Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? "");
+            root.toggleOn(root.focusedScreen);
         }
 
         function close(): void {
@@ -305,7 +302,7 @@ Singleton {
         }
 
         function clear(): void {
-            root.clearAll();
+            root.dismissalStart(root.listed);
         }
 
         // on | off | toggle | 1h | morning
@@ -313,12 +310,12 @@ Singleton {
             const until = {
                 on: -1,
                 off: 0,
-                toggle: root.dnd ? 0 : -1,
+                toggle: Asset.NotificationRules.dnd ? 0 : -1,
                 "1h": Date.now() + 3600000,
                 morning: Asset.Time.nextAt(8, 0)
             }[mode];
-            if (until !== undefined)
-                root.setDnd(until);
+            if (typeof until === "number")
+                Asset.NotificationRules.dndSet(until);
         }
 
         function remind(text: string): void {

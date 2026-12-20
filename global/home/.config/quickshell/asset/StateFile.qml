@@ -2,24 +2,32 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// A file in ~/.local/state/quickshell. The path doesn't depend on where the
-// shell config lives, so the state survives rebuilds and test runs.
 FileView {
     id: root
 
     required property string name
 
-    // The parsed JSON object, or `fallback` while the file is missing or broken.
+    property bool readFailed: false
+
     function readJson(fallback) {
+        const text = root.text();
+        if (!root.loaded)
+            return fallback;
         try {
-            const data = JSON.parse(root.text());
-            return data !== null && typeof data === "object" ? data : fallback;
+            const data = JSON.parse(text);
+            if (data === null || typeof data !== "object" || Array.isArray(data))
+                throw new Error("Expected a JSON object");
+            return data;
         } catch (error) {
+            root.readFailed = true;
+            console.error(root.path, error);
             return fallback;
         }
     }
 
     function writeJson(data) {
+        if (root.readFailed)
+            throw new Error("Refusing to overwrite unreadable state: " + root.path);
         root.setText(JSON.stringify(data, null, 2) + "\n");
     }
 
@@ -27,4 +35,11 @@ FileView {
     blockLoading: true
     atomicWrites: true
     printErrors: false
+    onLoadFailed: error => {
+        if (error !== FileViewError.FileNotFound) {
+            root.readFailed = true;
+            console.error(root.path, FileViewError.toString(error));
+        }
+    }
+    onSaveFailed: error => console.error(root.path, FileViewError.toString(error))
 }

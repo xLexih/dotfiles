@@ -36,7 +36,10 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell-center"
     WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    onOpenedChanged: root.pickingDnd = false
+    onOpenedChanged: {
+        root.pickingDnd = false;
+        limits.visible = false;
+    }
 
     // Catches clicks outside the panel; the panel's items sit on top.
     MouseArea {
@@ -55,7 +58,7 @@ PanelWindow {
     Rectangle {
         id: panel
 
-                x: parent.width - width - Asset.Theme.outline - 8
+        x: parent.width - width - Asset.Theme.outline - 8
         y: Asset.Theme.outline + 18
         width: 380
         height: Math.min(header.height + flick.contentHeight + root.padding * 3 + Asset.Theme.frameWidth * 2, root.shellScreen.height - 120)
@@ -118,8 +121,8 @@ PanelWindow {
                     }
 
                     Text {
-                        text: Asset.Notifications.dnd ? "Silenced" + (Asset.Notifications.dndUntil > 0 ? " until " + Asset.Time.clock(Asset.Notifications.dndUntil) : "") : Qt.formatDate(new Date(Asset.Time.now), "d MMMM")
-                        color: Asset.Notifications.dnd ? Asset.Theme.attention : Asset.Theme.muted
+                        text: Asset.NotificationRules.dnd ? "Silenced" + (Asset.NotificationRules.dndUntil > 0 ? " until " + Asset.Time.clock(Asset.NotificationRules.dndUntil) : "") : Qt.formatDate(new Date(Asset.Time.now), "d MMMM")
+                        color: Asset.NotificationRules.dnd ? Asset.Theme.attention : Asset.Theme.muted
                         font.pixelSize: Asset.Theme.fontSmall
                     }
                 }
@@ -129,9 +132,9 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
 
                     IconButton {
-                        icon: Asset.Notifications.dnd ? "notifications_paused" : "notifications"
+                        icon: Asset.NotificationRules.dnd ? "notifications_paused" : "notifications"
                         tip: "Do not disturb"
-                        color: Asset.Notifications.dnd ? Asset.Theme.attention : Asset.Theme.muted
+                        color: Asset.NotificationRules.dnd ? Asset.Theme.attention : Asset.Theme.muted
                         size: 18
                         onClicked: root.pickingDnd = !root.pickingDnd
                     }
@@ -151,10 +154,10 @@ PanelWindow {
 
                 Repeater {
                     model: [
-                        { label: "Off", until: () => 0, active: () => !Asset.Notifications.dnd },
+                        { label: "Off", until: () => 0, active: () => !Asset.NotificationRules.dnd },
                         { label: "1 hour", until: () => Date.now() + 3600000, active: () => false },
                         { label: "Until 8:00", until: () => Asset.Time.nextAt(8, 0), active: () => false },
-                        { label: "On", until: () => -1, active: () => Asset.Notifications.dndUntil < 0 }
+                        { label: "On", until: () => -1, active: () => Asset.NotificationRules.dndUntil < 0 }
                     ]
 
                     delegate: Chip {
@@ -163,11 +166,16 @@ PanelWindow {
                         text: modelData.label
                         active: modelData.active()
                         onClicked: {
-                            Asset.Notifications.setDnd(modelData.until());
+                            Asset.NotificationRules.dndSet(modelData.until());
                             root.pickingDnd = false;
                         }
                     }
                 }
+            }
+
+            NotificationUndo {
+                width: parent.width
+                visible: Asset.Notifications.pending.length > 0
             }
 
             MediaCard {
@@ -251,16 +259,35 @@ PanelWindow {
                 }
 
                 Section {
+                    id: notifications
+
                     width: parent.width
                     title: "Notifications"
                     icon: "notifications"
                     badge: Asset.Notifications.count > 0 ? Asset.Notifications.count + "" : ""
-                    actions: IconButton {
-                        visible: Asset.Notifications.count > 0
-                        icon: "clear_all"
-                        tip: "Clear all"
-                        hoverColor: Asset.Theme.danger
-                        onClicked: Asset.Notifications.clearAll()
+                    actions: [
+                        IconButton {
+                            icon: "history"
+                            tip: "History limits"
+                            active: limits.visible
+                            onClicked: {
+                                notifications.collapsed = false;
+                                limits.visible = !limits.visible;
+                            }
+                        },
+                        IconButton {
+                            visible: Asset.Notifications.count > 0
+                            icon: "clear_all"
+                            tip: "Clear all"
+                            hoverColor: Asset.Theme.danger
+                            onClicked: Asset.Notifications.dismissalStart(Asset.Notifications.listed)
+                        }
+                    ]
+
+                    NotificationLimits {
+                        id: limits
+                        width: parent.width
+                        visible: false
                     }
 
                     NotificationList {

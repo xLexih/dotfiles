@@ -33,8 +33,8 @@ Singleton {
     function clock(at) {
         const date = new Date(at);
         const today = new Date(root.now);
-        today.setHours(0, 0, 0, 0);
-        const days = Math.floor((date - today) / 86400000);
+        const day = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+        const days = (day(date) - day(today)) / 86400000;
         const time = Qt.formatTime(date, "H:mm");
         if (days === 0)
             return time;
@@ -46,10 +46,10 @@ Singleton {
     }
 
     // The next hour:minute from now (today or tomorrow), in ms since epoch.
-    function nextAt(hour, minute) {
+    function nextAt(hour, minute, tomorrow = false) {
         const date = new Date();
         date.setHours(hour, minute, 0, 0);
-        if (date.getTime() <= Date.now())
+        if (tomorrow || date.getTime() <= Date.now())
             date.setDate(date.getDate() + 1);
         return date.getTime();
     }

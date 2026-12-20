@@ -16,7 +16,7 @@ Row {
             { label: "15m", until: () => Date.now() + 15 * 60000 },
             { label: "1h", until: () => Date.now() + 3600000 },
             { label: "3h", until: () => Date.now() + 3 * 3600000 },
-            { label: "Tomorrow", until: () => Asset.Time.nextAt(9, 0) + (new Date().getHours() < 9 ? 86400000 : 0) }
+            { label: "Tomorrow", until: () => Asset.Time.nextAt(9, 0, true) }
         ]
 
         delegate: Chip {

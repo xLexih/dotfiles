@@ -1,26 +1,20 @@
 pragma ComponentBehavior: Bound
 
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import QtQuick
 import "../asset" as Asset
 
-// Popups in the top-right corner of the focused monitor. A toast leaves after
-// 3 s; the bar along its bottom drains meanwhile and stops while the pointer
-// is on it. Clicking hides it (the center keeps it). Critical and resident
-// notifications stay until hidden.
 PanelWindow {
     id: root
 
     required property var shellScreen
 
-    readonly property bool focused: Hyprland.focusedMonitor?.name === root.shellScreen.name
-    // Thinner than the center's frame: toasts are small and stack up.
+    readonly property bool focused: Asset.Notifications.focusedScreen === root.shellScreen.name
     readonly property int frame: 2
 
     screen: root.shellScreen
-    visible: root.focused && Asset.Notifications.toasts.length > 0
+    visible: root.focused && (Asset.Notifications.toasts.length > 0 || (!Asset.Notifications.open && Asset.Notifications.pending.length > 0))
     color: "transparent"
     exclusiveZone: 0
     exclusionMode: ExclusionMode.Ignore
@@ -109,7 +103,7 @@ PanelWindow {
                     to: 0
                     duration: 3000
                     running: !toast.sticky
-                    paused: running && (hover.hovered || view.picking)
+                    paused: running && (!root.focused || hover.hovered || view.picking || view.editingRule)
                     onFinished: Asset.Notifications.hideToast(toast.modelData)
                 }
 
@@ -163,6 +157,11 @@ PanelWindow {
                     }
                 }
             }
+        }
+
+        NotificationUndo {
+            width: column.width
+            visible: !Asset.Notifications.open && Asset.Notifications.pending.length > 0
         }
     }
 }

@@ -16,7 +16,7 @@ Item {
     readonly property int tooltipEdge: Edges.Left
     readonly property string tooltipText: {
         const parts = [];
-        if (Asset.Notifications.dnd)
+        if (Asset.NotificationRules.dnd)
             parts.push("Do not disturb");
         if (Asset.Notifications.unreadCount > 0)
             parts.push(Asset.Notifications.unreadCount + " unread");
@@ -39,11 +39,11 @@ Item {
         width: 8
         height: 8
         radius: 4
-        color: root.attention ? Asset.Theme.attention : Asset.Notifications.dnd ? Asset.Theme.muted : root.openHere || Asset.Notifications.count > 0 ? Asset.Theme.accent : Asset.Theme.muted
+        color: root.attention ? Asset.Theme.attention : Asset.NotificationRules.dnd ? Asset.Theme.muted : root.openHere || Asset.Notifications.count > 0 ? Asset.Theme.accent : Asset.Theme.muted
         opacity: root.attention || root.openHere || Asset.Notifications.count > 0 ? 1 : 0.4
 
         SequentialAnimation on color {
-            running: root.attention && !Asset.Notifications.dnd
+            running: root.attention && !Asset.NotificationRules.dnd
             loops: Animation.Infinite
 
             ColorAnimation {

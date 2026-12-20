@@ -18,29 +18,69 @@ frame is the bar, top to bottom:
 The top-right dot pulses orange while notifications are unread or a reminder
 is due.
 
-Notifications pop up in the top-right corner for 3 s. The bar under a popup
-shows the time left and stops while the pointer is on it. A click hides the
-popup; the notification stays in the center. Critical notifications stay
-until hidden.
-
-The center shows the playing media and three sections; click a section
+The center shows the playing media and three sections. Click a section
 title to fold it:
 
-- Reminders: a checklist. A time at the end of the text sets an alarm:
-  `stretch in 20m`, `standup at 9:30`, `call 5pm`, `pay rent tomorrow 10:00`.
-  The alarm is a notification with Done and Later.
-- Notifications, grouped by app. Hover one to snooze it (it comes back
-  unread), mute its app (no popups, no unread dot) or dismiss it. Click it
-  to open the sender.
+- Reminders: a checklist with optional alarms and repeating tasks.
+- Notifications, grouped by app. Click a notification to open its sender
+  if the app provides an action. Hover to snooze or dismiss it.
 - Projects registered with [`project-cleanup`](project-cleanup.md). Click
   one for a terminal in its directory; hover it to postpone, pause, clean
   now or forget it.
 
-The bell in the center's header sets do not disturb: 1 hour, until 8:00 or
-on. Critical notifications still pop up. Muted apps and the do-not-disturb
-state are saved in `~/.local/state/quickshell/`, with the reminders and the
-note. `qs ipc show` lists the IPC calls (`qs ipc call center remind 'tea in
-5m'`).
+## Notifications
+
+Popups appear in the top-right corner for 3 seconds. Hover to pause the
+countdown bar. Critical and resident popups stay until hidden. Click the
+popup to hide it without clearing its history. Click **×** to dismiss it.
+**Undo** restores the last dismissal, including a whole app or **Clear all**,
+for 8 seconds, unless the sender has already closed it.
+
+The bell in the center header sets **Do not disturb** for 1 hour, until
+08:00 or until switched off. Critical popups still get through. Snoozed
+notifications follow the same rules as new arrivals. Neither adds an
+unread mark or a second popup for history already visible in the center.
+
+Use the bell beside an app name to pick a rule:
+
+| Rule | Popup and unread dot | History |
+| --- | --- | --- |
+| Normal | Yes | Yes |
+| Silent | No | Yes |
+| Critical only | Only for critical notifications | Yes |
+| Never retain | Popup only, no unread dot | No; removes this app's history |
+
+Mute an app for **15m**, **1h** or until **Tomorrow** at 09:00 local time.
+The previous rule resumes afterward. Apps with a rule stay listed even
+without history. Choose **Normal** to reset a rule and end a mute.
+
+Click the history icon beside **Notifications** to change the count and
+age limits. By default, the center keeps the latest 100 items for up to
+7 days. Visible popups, snoozed items, resident notifications and those
+the sender marked never to expire don't count toward either limit.
+Transient popups and reminder alarms never enter history.
+
+## Reminders
+
+End a checklist item with a time to set an alarm: `stretch in 20m`,
+`standup at 9:30`, `call 5pm` or `pay rent tomorrow 10:00`. Invalid times
+or units stay in the checklist as text. For repeating alarms, try:
+
+- `water daily at 8:30` or `standup weekdays at 9` for local clock times.
+  `every day` and `every weekday` also work. The default time is 09:00.
+- `stretch every 1h 30m` for a fixed interval.
+
+**Done** advances a repeating reminder to its next future time. Missed
+alarms produce one alert, not a backlog. **Later** snoozes this occurrence
+for 10 minutes. Overdue reminders alert again after a restart. **Undo**
+restores a removed reminder or the last **Remove done** for 8 seconds.
+
+Settings, reminders and notes live in `~/.local/state/quickshell/` or
+`$XDG_STATE_HOME/quickshell/`. Notification content stays in memory.
+Run `qs ipc show` to list commands or `qs ipc call center remind 'tea in 5m'`
+to add a reminder.
+
+## Keyboard shortcuts
 
 Keys beyond the usual window management (`global/home/.config/hypr/hyprland.lua`
 and `users/lex/home/.config/hypr/hyprland.lua`):
@@ -51,6 +91,7 @@ and `users/lex/home/.config/hypr/hyprland.lua`):
 | `SUPER + N` | night light on/off; it also follows the schedule in `global/home/.config/hypr/hyprsunset.conf` (4500 K from 21:00 to 07:00) |
 | `SUPER + B` | open or close the center |
 | `SUPER + SHIFT + B` | do not disturb on/off |
+| `SUPER + CTRL + B` | start Quickshell if it isn't running |
 | `Fn + ?` (laptop), `SUPER + ?` | keybind sheet; type to filter, Escape closes |
 | `SUPER + Print` | region screenshot to the clipboard |
 | `SUPER + SHIFT + Print` | region screenshot into flameshot for annotation |

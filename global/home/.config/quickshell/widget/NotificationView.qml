@@ -16,6 +16,7 @@ Column {
     property bool showApp: true
     property int bodyLines: 3
     property bool picking: false
+    property bool editingRule: false
 
     readonly property var n: root.notification
     readonly property var info: Asset.Notifications.info(root.n)
@@ -47,6 +48,7 @@ Column {
             Text {
                 Layout.fillWidth: true
                 text: root.showApp ? (root.n?.appName || "Notification") : root.summary
+                textFormat: Text.PlainText
                 color: root.showApp ? Asset.Theme.muted : Asset.Theme.text
                 font.pixelSize: root.showApp ? Asset.Theme.fontSmall : Asset.Theme.fontTitle
                 font.weight: Font.Medium
@@ -100,18 +102,25 @@ Column {
                     tip: root.snoozed ? "Show now" : "Remind me later"
                     active: root.picking || root.snoozed
                     size: 14
-                    onClicked: root.snoozed ? Asset.Notifications.unsnooze(root.n) : root.picking = !root.picking
+                    onClicked: {
+                        root.editingRule = false;
+                        if (root.snoozed)
+                            Asset.Notifications.present(root.n);
+                        else
+                            root.picking = !root.picking;
+                    }
                 }
 
                 IconButton {
-                    readonly property bool muted: Asset.Notifications.isMuted(root.n?.appName)
-
-                    visible: root.listed
-                    icon: muted ? "notifications_off" : "notifications_active"
-                    tip: (muted ? "Unmute " : "Mute ") + (root.n?.appName || "this app")
-                    active: muted
+                    visible: root.showApp && root.listed
+                    icon: "notifications"
+                    tip: "Notification rules"
+                    active: root.editingRule
                     size: 14
-                    onClicked: Asset.Notifications.toggleMute(root.n?.appName)
+                    onClicked: {
+                        root.picking = false;
+                        root.editingRule = !root.editingRule;
+                    }
                 }
 
                 IconButton {
@@ -119,7 +128,7 @@ Column {
                     tip: "Dismiss"
                     hoverColor: Asset.Theme.danger
                     size: 14
-                    onClicked: Asset.Notifications.dismiss(root.n)
+                    onClicked: root.listed ? Asset.Notifications.dismissalStart([root.n]) : Asset.Notifications.dismiss(root.n)
                 }
             }
         }
@@ -129,6 +138,7 @@ Column {
         width: parent.width
         visible: root.showApp
         text: root.summary
+        textFormat: Text.PlainText
         color: Asset.Theme.text
         font.pixelSize: Asset.Theme.fontTitle
         font.weight: Font.DemiBold
@@ -169,6 +179,16 @@ Column {
                 text: modelData.text
                 onClicked: Asset.Notifications.invoke(root.n, modelData)
             }
+        }
+    }
+
+    Loader {
+        width: parent.width
+        active: root.editingRule
+        visible: active
+        sourceComponent: NotificationRule {
+            app: root.n?.appName || "Notification"
+            onPicked: root.editingRule = false
         }
     }
 

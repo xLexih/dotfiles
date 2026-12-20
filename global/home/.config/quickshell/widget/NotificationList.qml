@@ -5,43 +5,15 @@ import Quickshell.Widgets
 import QtQuick
 import "../asset" as Asset
 
-// Notifications grouped by app. A group shows its three newest; the rest
-// fold behind "N more". Muted apps are listed at the top to unmute them.
 Column {
     id: root
 
-    property var expanded: ({})
+    property string editingApp: ""
 
     spacing: 10
 
-    Flow {
-        width: parent.width
-        visible: Asset.Notifications.muted.length > 0
-        spacing: 6
-
-        Text {
-            height: 22
-            verticalAlignment: Text.AlignVCenter
-            text: "Muted"
-            color: Asset.Theme.muted
-            font.pixelSize: Asset.Theme.fontSmall
-        }
-
-        Repeater {
-            model: Asset.Notifications.muted
-
-            delegate: Chip {
-                required property string modelData
-
-                icon: "notifications_off"
-                text: modelData
-                onClicked: Asset.Notifications.toggleMute(modelData)
-            }
-        }
-    }
-
     Text {
-        visible: Asset.Notifications.count === 0
+        visible: Asset.Notifications.count === 0 && !Asset.NotificationRules.rules.length
         text: "Nothing new"
         color: Asset.Theme.muted
         font.pixelSize: Asset.Theme.fontBody
@@ -51,7 +23,10 @@ Column {
     // while its notifications change.
     Repeater {
         model: ScriptModel {
-            values: Asset.Notifications.groups.map(group => group.app)
+            values: {
+                const apps = Asset.Notifications.groups.map(group => group.app);
+                return apps.concat(Asset.NotificationRules.rules.map(rule => rule.app).filter(app => !apps.includes(app)));
+            }
         }
 
         delegate: Column {
@@ -61,7 +36,16 @@ Column {
 
             readonly property string app: modelData
             readonly property var items: Asset.Notifications.groups.find(entry => entry.app === group.app)?.items ?? []
-            readonly property bool open: root.expanded[group.app] === true
+            readonly property var rule: Asset.NotificationRules.rule(group.app)
+            readonly property bool editing: root.editingApp === group.app
+            readonly property string status: {
+                if (group.rule.until > 0)
+                    return "Muted until " + Asset.Time.clock(group.rule.until);
+                if (group.rule.mode === "normal")
+                    return "";
+                return Asset.NotificationRules.modes.find(mode => mode.id === group.rule.mode).label;
+            }
+            property bool open: false
             readonly property string iconSource: group.items.length > 0 ? Asset.Notifications.iconSource(group.items[0]) : ""
 
             width: root.width
@@ -70,10 +54,6 @@ Column {
             Item {
                 width: parent.width
                 height: 22
-
-                HoverHandler {
-                    id: headerHover
-                }
 
                 IconImage {
                     id: appIcon
@@ -89,8 +69,12 @@ Column {
                 Text {
                     anchors.left: appIcon.visible ? appIcon.right : parent.left
                     anchors.leftMargin: 6
+                    anchors.right: tools.left
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: group.app + (group.items.length > 1 ? "  ·  " + group.items.length : "")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
                     color: Asset.Theme.muted
                     font.pixelSize: Asset.Theme.fontSmall
                     font.weight: Font.Medium
@@ -98,24 +82,47 @@ Column {
                 }
 
                 Row {
+                    id: tools
+
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: headerHover.hovered
 
-                    IconButton {
-                        icon: "notifications_off"
-                        tip: "Mute " + group.app
-                        size: 14
-                        onClicked: Asset.Notifications.toggleMute(group.app)
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: text !== ""
+                        text: group.status
+                        color: Asset.Theme.accent
+                        font.pixelSize: Asset.Theme.fontSmall
                     }
 
                     IconButton {
+                        icon: group.rule.until > 0 || group.rule.mode === "silent" ? "notifications_off" : "notifications"
+                        tip: "Notification rules"
+                        active: group.editing
+                        size: 14
+                        onClicked: root.editingApp = group.editing ? "" : group.app
+                    }
+
+                    IconButton {
+                        visible: group.items.length > 0
                         icon: "clear_all"
-                        tip: "Clear " + group.app
+                        tip: "Clear app notifications"
                         hoverColor: Asset.Theme.danger
                         size: 14
-                        onClicked: Asset.Notifications.clearApp(group.app)
+                        onClicked: Asset.Notifications.dismissalStart(group.items)
                     }
+                }
+            }
+
+            Loader {
+                width: parent.width
+                active: group.editing
+                visible: active
+                sourceComponent: NotificationRule {
+                    app: group.app
+                    topPadding: 4
+                    bottomPadding: 6
+                    onPicked: root.editingApp = ""
                 }
             }
 
@@ -195,11 +202,7 @@ Column {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        const expanded = Object.assign({}, root.expanded);
-                        expanded[group.app] = !group.open;
-                        root.expanded = expanded;
-                    }
+                    onClicked: group.open = !group.open
                 }
             }
         }
