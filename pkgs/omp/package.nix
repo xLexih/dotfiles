@@ -5,10 +5,9 @@
   fetchurl,
   glibc,
   lib,
+  makeWrapper,
+  stdenv,
   stdenvNoCC,
-  # Tolerated extra scope from the pkgs/ callPackage wrappers (source inputs
-  # other packages build from, e.g. reach-mcp-src).
-  ...
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "omp";
@@ -21,12 +20,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   dontUnpack = true;
   dontStrip = true;
-  nativeBuildInputs = [autoPatchelfHook];
+  nativeBuildInputs = [autoPatchelfHook makeWrapper];
   buildInputs = [glibc];
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 $src $out/bin/omp
+    install -Dm755 $src $out/libexec/omp
+    makeWrapper $out/libexec/omp $out/bin/omp \
+      --set-default ONNXRUNTIME_NODE_INSTALL_CUDA skip \
+      --prefix LD_LIBRARY_PATH : ${lib.getLib stdenv.cc.cc}/lib
     runHook postInstall
   '';
 

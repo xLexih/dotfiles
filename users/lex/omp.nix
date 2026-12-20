@@ -16,18 +16,12 @@
       nativeBuildInputs = [pkgs.makeWrapper];
       meta.mainProgram = "omp";
     } ''
-      # Stage OMP under XDG_CONFIG_HOME before its data/state/cache split.
-      # PI_CODING_AGENT_DIR (pi's directory) is unset so PI_CONFIG_DIR controls
-      # the default agent directory. Natives are extracted under XDG_CACHE_HOME
-      # instead of ~/.omp.
       makeWrapper ${lib.getExe pkgs.omp} $out/bin/omp \
         --add-flags "--config ${./omp-look.yml}" \
         --add-flags "--config ${./omp-behavior.yml}" \
-        --run 'export PI_CONFIG_DIR=.config/omp' \
+        --set PI_CONFIG_DIR .config/omp \
         --run 'export PI_NATIVES_DIR="''${XDG_CACHE_HOME:-$HOME/.cache}/omp/natives"' \
-        --unset PI_CODING_AGENT_DIR \
-        --set-default ONNXRUNTIME_NODE_INSTALL_CUDA skip \
-        --prefix LD_LIBRARY_PATH : ${lib.getLib pkgs.stdenv.cc.cc}/lib
+        --unset PI_CODING_AGENT_DIR
     '';
 
   extensions = lib.attrValues (lib.filterAttrs (_: lib.isDerivation) pkgs.omp-extensions);

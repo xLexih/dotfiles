@@ -2,6 +2,7 @@
 # Built from the pinned flake input; credentials (X cookies, Zhihu, Searxng
 # URL, ...) are never stored here, they come from the environment at runtime.
 {
+  nodejs-slim,
   python3Packages,
   reach-mcp-src,
 }:
@@ -14,8 +15,7 @@ python3Packages.buildPythonApplication {
 
   build-system = [python3Packages.setuptools];
 
-  # Upstream needs mcp 1.x (FastMCP); nixpkgs ships 2.x, where FastMCP is
-  # renamed MCPServer. mcp_1 is nixpkgs' own 1.x line (cached, tested).
+  # Reach imports FastMCP, renamed MCPServer in mcp 2.x.
   dependencies = with python3Packages; [
     mcp_1
     httpx
@@ -28,17 +28,17 @@ python3Packages.buildPythonApplication {
     yt-dlp
   ];
 
-  # The bird-search vendor dir ships JS data files setuptools would not
-  # include without this (upstream relies on MANIFEST.in sdist packing).
-  postInstall = ''
-    rm -rf $out/${python3Packages.python.sitePackages}/reach_mcp/vendor
-    mkdir -p $out/${python3Packages.python.sitePackages}/reach_mcp/vendor
-    cp -r ${reach-mcp-src}/src/reach_mcp/vendor/bird-search \
-      $out/${python3Packages.python.sitePackages}/reach_mcp/vendor/
-  '';
+  makeWrapperArgs = ["--prefix" "PATH" ":" "${nodejs-slim}/bin"];
 
-  # No test suite runs offline (tests are marked `real`, live network).
-  doCheck = false;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    env -i HOME="$TMPDIR" "$out/bin/reach-mcp" --transport stdio </dev/null
+    vendor="$out/${python3Packages.python.sitePackages}/reach_mcp/vendor/bird-search"
+    diff -r src/reach_mcp/vendor/bird-search "$vendor"
+    BIRD_DISABLE_BROWSER_COOKIES=1 AUTH_TOKEN=offline CT0=offline \
+      ${nodejs-slim}/bin/node "$vendor/bird-search.mjs" --check
+    runHook postInstallCheck
+  '';
 
   meta = {
     description = "Multi-source search MCP server: Reddit, X, HN, GitHub, arXiv, weibo, zhihu and 25+ more";
