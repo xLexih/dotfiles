@@ -1,179 +1,138 @@
-import {reasoningProfileForParser, type ReasoningProfile, type ThinkingProfile} from "./profiles.ts";
-
-export interface BrokerModel {
-  id: string;
-  name: string;
-  input: ("text" | "image")[];
-}
-
-export interface ChainModel {
-  id: string;
-  maxModelLen?: number;
-  maxModelLenRaw?: string;
-  reasoningParser?: string;
-  toolCallParser?: string;
-}
-
-export interface OpenBrokerModel {
-  id: string;
-  name: string;
-  reasoning: boolean;
-  input: ("text" | "image")[];
-  cost: {input: number; output: number; cacheRead: number; cacheWrite: number};
-  contextWindow: number;
-  maxTokens: number;
-  omitMaxOutputTokens: true;
-  thinking?: ThinkingProfile;
-}
-
-export interface OpenBrokerEntry {
-  model: OpenBrokerModel;
-  profile: ReasoningProfile;
-}
+import type {ProviderModelConfig} from "@oh-my-pi/pi-coding-agent";
+import {finiteNumber, json, record} from "../../shared/index";
+import {brokerCapabilities} from "./compat.ts";
 
 export const OPENBROKER_BASE_URL = "https://api.openbroker.gonka.gg/v1";
-const BALANCE_URL = `${OPENBROKER_BASE_URL}/balance`;
 export const BROKER_MODELS_URL = `${OPENBROKER_BASE_URL}/models`;
-export const CHAIN_MODELS_URL = "https://rpc.gonka.gg/chain-api/productscience/inference/inference/models_all";
+export const CHAIN_BASE_URL = "https://rpc.gonka.gg/chain-api/productscience/inference/inference";
+export const CHAIN_MODELS_URL = `${CHAIN_BASE_URL}/models_all`;
 
-const DISCOVERY_TIMEOUT_MS = 5_000;
-// The chain publishes no served output ceiling. Omit the wire cap and keep a
-// local budget only for OMP's output accounting.
-const LOCAL_OUTPUT_TOKEN_BUDGET = 16_384;
+const LOCAL_OUTPUT_BUDGET = 16_384;
+const TOOL_PARSERS: Record<string, true> = {minimax_m2: true, deepseek_v4: true, glm47: true, kimi_k2: true};
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+type Row = Record<string, unknown>;
+type BrokerModel = ProviderModelConfig & {omitMaxOutputTokens: boolean; supportsTools: boolean};
+
+function tokenLimit(value: unknown, field: string): number {
+  const count = finiteNumber(value);
+  if (count === undefined || !Number.isSafeInteger(count) || count <= 0 ||
+    (typeof value === "string" && !/^\d+$/.test(value))) {
+    throw new Error(`invalid ${field}`);
+  }
+  return count;
 }
 
-function positiveInteger(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+function flagValue(args: string[], flag: string): string | undefined {
+  let result: string | undefined;
+  for (const [index, arg] of args.entries()) {
+    if (arg !== flag && !arg.startsWith(`${flag}=`)) continue;
+    const value = arg === flag ? args[index + 1] : arg.slice(flag.length + 1);
+    if (!value?.trim() || value.startsWith("--") || result !== undefined) throw new Error(`invalid ${flag}`);
+    result = value;
+  }
+  return result;
 }
 
-function flagValue(args: readonly string[], flag: string): string | undefined {
-  const prefix = `${flag}=`;
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]!;
-    if (arg === flag) {
-      const value = args[index + 1];
-      return value === undefined || value.startsWith("--") || value === "" ? undefined : value;
-    }
-    if (arg.startsWith(prefix)) {
-      const value = arg.slice(prefix.length);
-      return value === "" ? undefined : value;
+function outputLimit(row: Row): number | undefined {
+  const direct = row.max_completion_tokens;
+  const nested = record(row.top_provider)?.max_completion_tokens;
+  if (direct === undefined && nested === undefined) return undefined;
+  if (direct === undefined) return tokenLimit(nested, "top_provider.max_completion_tokens");
+  const limit = tokenLimit(direct, "max_completion_tokens");
+  if (nested !== undefined && tokenLimit(nested, "top_provider.max_completion_tokens") !== limit) {
+    throw new Error("conflicting max_completion_tokens");
+  }
+  return limit;
+}
+
+function brokerModel(id: string, row: Row, chain: Row | undefined): BrokerModel {
+  if (!chain) throw new Error("missing serving metadata");
+  const args = chain.model_args;
+  if (!Array.isArray(args) || !args.every(arg => typeof arg === "string")) throw new Error("invalid model_args");
+  const contextWindow = tokenLimit(flagValue(args, "--max-model-len"), "--max-model-len");
+  const output = outputLimit(row);
+  const toolParser = flagValue(args, "--tool-call-parser");
+  const supportsTools = !!toolParser && Object.hasOwn(TOOL_PARSERS, toolParser) && args.includes("--enable-auto-tool-choice");
+  const capabilities = brokerCapabilities(flagValue(args, "--reasoning-parser"), supportsTools);
+  const name = typeof row.name === "string" && row.name.trim() ? row.name.trim() : id;
+  return {
+    id,
+    name: output === undefined ? `${name} (output limit unknown)` : name,
+    input: ["text"],
+    contextWindow,
+    maxTokens: Math.min(output ?? LOCAL_OUTPUT_BUDGET, contextWindow),
+    omitMaxOutputTokens: output === undefined,
+    cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
+    ...capabilities,
+  };
+}
+
+function textChat(row: Row): boolean {
+  const architecture = record(row.architecture);
+  for (const field of ["input_modalities", "output_modalities"]) {
+    for (const modalities of [row[field], architecture?.[field]]) {
+      if (modalities !== undefined && (!Array.isArray(modalities) || !modalities.includes("text"))) return false;
     }
   }
-  return undefined;
+  return true;
 }
 
-export function parseBrokerModels(body: unknown): BrokerModel[] {
-  const data = record(body)?.data;
-  if (!Array.isArray(data)) return [];
-  const models = new Map<string, BrokerModel>();
-  for (const entry of data) {
-    const value = record(entry);
-    if (!value) continue;
-    const id = typeof value.id === "string" ? value.id.trim() : "";
-    if (!id || models.has(id)) continue;
-    if (value.output_modalities !== undefined && (!Array.isArray(value.output_modalities) || !value.output_modalities.includes("text"))) continue;
-    const input: BrokerModel["input"] = value.input_modalities === undefined ? ["text"]
-      : Array.isArray(value.input_modalities) ? [...new Set(value.input_modalities.filter((modality): modality is "text" | "image" => modality === "text" || modality === "image"))] : [];
-    if (!input.includes("text")) continue;
-    models.set(id, {
-      id,
-      name: typeof value.name === "string" && value.name.trim() ? value.name.trim() : id,
-      input,
-    });
-  }
-  return [...models.values()];
-}
-
-export function parseChainModels(body: unknown): Map<string, ChainModel> {
-  const entries = record(body)?.model;
-  if (!Array.isArray(entries)) return new Map();
-  const models = new Map<string, ChainModel>();
+function rowsById(entries: unknown[]): Map<string, Row | undefined> {
+  const rows = new Map<string, Row | undefined>();
   for (const entry of entries) {
-    const value = record(entry);
-    if (!value) continue;
-    const id = typeof value.id === "string" ? value.id.trim() : "";
-    if (!id || models.has(id)) continue;
-    const args = Array.isArray(value.model_args) ? value.model_args.filter((arg): arg is string => typeof arg === "string") : [];
-    const maxModelLenRaw = flagValue(args, "--max-model-len");
-    models.set(id, {
-      id,
-      ...(maxModelLenRaw !== undefined ? {maxModelLenRaw} : {}),
-      maxModelLen: positiveInteger(maxModelLenRaw),
-      reasoningParser: flagValue(args, "--reasoning-parser"),
-      toolCallParser: flagValue(args, "--tool-call-parser"),
-    });
+    const row = record(entry);
+    if (typeof row?.id !== "string" || !row.id.trim()) continue;
+    const id = row.id.trim();
+    rows.set(id, rows.has(id) ? undefined : row);
   }
+  return rows;
+}
+
+export function mergeBrokerModels(body: unknown, entries: unknown[], warn: (message: string) => void): BrokerModel[] {
+  const data = record(body)?.data;
+  if (!Array.isArray(data)) throw new Error("Invalid OpenBroker model list");
+  const chain = rowsById(entries);
+  const models: BrokerModel[] = [];
+  const failures: string[] = [];
+  for (const [id, row] of rowsById(data)) {
+    if (row && !textChat(row)) continue;
+    try {
+      if (!row || (chain.has(id) && !chain.get(id))) throw new Error("duplicate model id");
+      models.push(brokerModel(id, row, chain.get(id)));
+    } catch (error) {
+      failures.push(`${id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (failures.length) {
+    const message = `OpenBroker skipped ${failures.join("; ")}`;
+    if (!models.length) throw new Error(message);
+    warn(message);
+  }
+  if (!models.length) throw new Error("OpenBroker returned no chat models");
   return models;
 }
 
-/**
- * Merge the broker's live availability list with the chain's serving args.
- * There is no fallback table: an active broker id without a valid
- * `--max-model-len`, or with an unknown reasoning parser, fails discovery so
- * the operator can select another model instead of silently misbehaving.
- */
-export function mergeBrokerModels(
-  broker: readonly BrokerModel[],
-  chain: ReadonlyMap<string, ChainModel>,
-): OpenBrokerEntry[] {
-  if (broker.length === 0) throw new Error("OpenBroker returned no chat models");
-  const missing = broker.filter(model => !chain.has(model.id)).map(model => model.id);
-  if (missing.length > 0) throw new Error(`OpenBroker serving metadata is missing: ${missing.join(", ")}`);
-
-  return broker.map(model => {
-    const metadata = chain.get(model.id)!;
-    if (metadata.maxModelLen === undefined) {
-      const detail = metadata.maxModelLenRaw === undefined
-        ? "missing --max-model-len"
-        : `invalid --max-model-len ${JSON.stringify(metadata.maxModelLenRaw)}`;
-      throw new Error(`OpenBroker serving metadata for ${model.id} has ${detail}`);
-    }
-    const profile = reasoningProfileForParser(metadata.reasoningParser);
-    return {
-      model: {
-        id: model.id,
-        name: model.name,
-        reasoning: profile.reasoning,
-        input: model.input,
-        cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
-        contextWindow: metadata.maxModelLen,
-        maxTokens: LOCAL_OUTPUT_TOKEN_BUDGET,
-        omitMaxOutputTokens: true,
-        ...(profile.thinking ? {thinking: profile.thinking} : {}),
-      },
-      profile,
-    };
-  });
+async function chainModels(signal: AbortSignal, fetchImpl: typeof fetch): Promise<unknown[]> {
+  const entries: unknown[] = [];
+  const seen = new Set<string>();
+  let url = CHAIN_MODELS_URL;
+  while (true) {
+    const page = record(await json(url, {signal}, fetchImpl));
+    if (!Array.isArray(page?.model)) throw new Error("Invalid Gonka serving catalog");
+    entries.push(...page.model);
+    const next = record(page.pagination)?.next_key;
+    if (next == null || next === "") return entries;
+    if (typeof next !== "string" || seen.has(next)) throw new Error("Invalid Gonka pagination key");
+    seen.add(next);
+    url = `${CHAIN_MODELS_URL}?pagination.key=${encodeURIComponent(next)}`;
+  }
 }
 
-async function fetchJson(url: string, label: string, fetchImpl: typeof fetch): Promise<unknown> {
-  const response = await fetchImpl(url, {
-    method: "GET",
-    headers: {Accept: "application/json", "Accept-Encoding": "identity"},
-    signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`${label} request failed (${response.status})`);
-  return response.json();
-}
-
-export async function fetchBrokerModels(fetchImpl: typeof fetch = fetch): Promise<OpenBrokerEntry[]> {
-  const [brokerBody, chainBody] = await Promise.all([
-    fetchJson(BROKER_MODELS_URL, "OpenBroker model", fetchImpl),
-    fetchJson(CHAIN_MODELS_URL, "OpenBroker serving metadata", fetchImpl),
+export async function fetchBrokerModels(fetchImpl: typeof fetch, warn: (message: string) => void): Promise<BrokerModel[]> {
+  const signal = AbortSignal.timeout(10_000);
+  const [broker, chain] = await Promise.all([
+    json(BROKER_MODELS_URL, {signal}, fetchImpl),
+    chainModels(signal, fetchImpl),
   ]);
-  return mergeBrokerModels(parseBrokerModels(brokerBody), parseChainModels(chainBody));
-}
-
-export async function validateOpenBrokerApiKey(apiKey: string, fetchImpl: typeof fetch = fetch): Promise<void> {
-  const response = await fetchImpl(BALANCE_URL, {
-    method: "GET",
-    headers: {Authorization: `Bearer ${apiKey}`, "Accept-Encoding": "identity"},
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error(`OpenBroker API key validation failed (${response.status})`);
+  return mergeBrokerModels(broker, chain, warn);
 }

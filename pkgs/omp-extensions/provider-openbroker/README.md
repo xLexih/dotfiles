@@ -1,78 +1,70 @@
+<div align="center">
+
 # OMP OpenBroker provider
 
-This extension adds [OpenBroker](https://openbroker.gonka.gg), Gonka devshard
-inference behind its OpenAI-compatible `POST /v1/chat/completions` endpoint.
+**Use OpenBroker’s Gonka chat models and inspect your GNK balance in OMP.**
 
-| Field | Value |
-|---|---|
-| Provider ID | `openbroker` |
-| Base URL | `https://api.openbroker.gonka.gg/v1` |
-| Authentication | `Authorization: Bearer obk-…` |
-| Login | `/login openbroker` |
-| Environment | `OPENBROKER_API_KEY` |
+![OMP](https://img.shields.io/badge/OMP-19.0.0-435563)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript)
+![Bun](https://img.shields.io/badge/Bun-1.4-14151A?logo=bun)
 
-Interactive login validates a newly entered key once with OpenBroker's documented
-`GET /v1/balance` endpoint. It does not poll balance during startup or while a session
-is open. OMP supplies saved credentials to the provider itself, so the extension never
-tries to reconstruct them from an empty environment variable.
+</div>
 
-## Models and startup
+Run `/login openbroker` with an [OpenBroker API key](https://openbroker.gonka.gg/docs/api-keys)
+(`obk-…`), or set `OPENBROKER_API_KEY`. OMP prefers a saved login. Interactive
+login validates the key with `GET /v1/balance`. An inactive account or zero
+spendable balance can authenticate but cannot run inference. A valid key does
+not guarantee [gateway capacity](https://openbroker.gonka.gg/docs/authentication).
 
-The extension uses OMP's `fetchDynamicModels` to discover the live catalog. It fetches
-two public endpoints in parallel, each with a five-second timeout:
+## Models and limits
 
-- `https://api.openbroker.gonka.gg/v1/models` lists the active chat ids.
-- `https://rpc.gonka.gg/chain-api/productscience/inference/inference/models_all`
-  publishes each model's serving `model_args`.
+Use the full model ID from the [public broker catalog](https://api.openbroker.gonka.gg/v1/models).
+OMP owns refresh and caching. Discovery sends no key and only registers broker
+rows that match the [Gonka serving catalog](https://rpc.gonka.gg/chain-api/productscience/inference/inference/models_all)
+by exact ID. Chain-only models, including [deprecated Kimi](https://openbroker.gonka.gg/docs/models),
+are not added. Missing or ambiguous serving data and unfamiliar reasoning parsers
+produce a warning for that model. Discovery fails if no usable model remains.
 
-Serving behavior comes from the chain args, not from a curated table. `--max-model-len`
-sets `contextWindow`; `--reasoning-parser` selects the reasoning profile;
-`--tool-call-parser` is retained as serving metadata. There are no fallback limits.
-Discovery fails loudly when a live broker id is absent from the chain, when
-`--max-model-len` is missing or invalid, or when a reasoning parser is unknown. The
-error leaves the model unavailable so another model can be selected manually.
+`--max-model-len` is the served context window, not the model-card maximum.
+Gonka’s [gateway](https://github.com/gonka-ai/gonka/blob/92cde294ffd7f0a02cb67d6857fad1d4568975da/devshard/cmd/devshardctl/gateway.go#L2560-L2605)
+can populate `context_length` with the **output** cap. The extension uses only
+`max_completion_tokens` or `top_provider.max_completion_tokens` for that cap.
+When absent, the selector says “output limit unknown”, the request omits
+`max_tokens`, and OMP budgets up to 16,384 tokens locally. This is not a claim
+about how many tokens the broker will generate.
 
-The chain publishes no served output-token ceiling. The extension therefore sets
-`omitMaxOutputTokens` and does not send a `max_tokens` request field. A local 16k
-output budget remains only for OMP's accounting.
+The [gateway accepts text](https://github.com/gonka-ai/gonka/blob/92cde294ffd7f0a02cb67d6857fad1d4568975da/devshard/cmd/devshardctl/messagevalidators/content.go).
+Tool support requires `--enable-auto-tool-choice` and a recognized tool parser.
+Do not rely on forced calls: [Gonka converts `required` to `auto`](https://github.com/gonka-ai/gonka/blob/92cde294ffd7f0a02cb67d6857fad1d4568975da/devshard/cmd/devshardctl/paramvalidators/tools.go#L54-L58).
+The [stream](https://openbroker.gonka.gg/docs/streaming) can take up to 20 minutes to start.
 
-Broker entries require a non-empty id. Text input/output support is checked when
-modalities are supplied; malformed or non-chat entries are skipped. Missing names use
-the model id, and missing input modalities default to text.
+- [DeepSeek V4 Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731/blob/7872f01b1d1fe23eabc4c98b48bffcef5a386062/README.md)
+  offers low, high and max. Off sends `none`.
+- [GLM 5.3 Flash](https://huggingface.co/zai-org/GLM-5.3-Flash/blob/04c4e9e95c5da8862dced7e5056455116f83a7e0/README.md)
+  always reasons. It offers low, high and max, defaulting to max.
+- MiniMax has [no thinking switch](https://github.com/gonka-ai/gonka/blob/92cde294ffd7f0a02cb67d6857fad1d4568975da/devshard/cmd/devshardctl/request_filters_parameters.go#L468-L503).
+  Only its request adapter converts assistant and tool history to named text
+  parts. Blank content becomes `[empty]`; tool calls and IDs are preserved.
 
-OMP owns discovery scheduling; the extension no longer polls or re-registers on a timer.
-Local high-context warnings and model recommendations have also been removed.
+## Usage and price
 
-There are no governance, CoinGecko, or balance requests on startup. OMP only has a
-USD-per-million-token cost field; until OpenBroker exposes an authoritative USD quote,
-models report no synthetic USD cost rather than incorrect cost totals.
+`/usage` reads the **account** for the key OMP would send to inference. It shows
+[available GNK, ledger balance, holds and minimum reserve](https://openbroker.gonka.gg/docs/balance)
+alongside [lifetime requests, errors, tokens and charges](https://openbroker.gonka.gg/docs/usage).
+One OMP credit here means one GNK (1,000,000,000 ngonka). There is no fixed
+quota or reset. Inactive and depleted accounts are marked exhausted. Missing
+totals or prices show as unknown; invalid balance responses fail the report.
 
-## Reasoning
+The public [chain parameters](https://rpc.gonka.gg/chain-api/productscience/inference/inference/params)
+give `devshard_escrow_params.token_price` in ngonka per token **per attempt**.
+For example, 10 means 0.01 GNK per million input or output tokens. The
+[broker’s charges](https://openbroker.gonka.gg/docs/pricing) can include retries,
+estimates and escrow accounting. The extension never sends credentials to the
+chain or uses the stale governance tariff. OMP requires numeric USD model prices;
+its zeroes mean **USD unknown, not free**. Use the account report for GNK costs.
 
-The chain `--reasoning-parser` is the single source of truth:
+<div align="right">
 
-| Parser | Profile |
-|---|---|
-| `deepseek_v4` | Separate reasoning stream; off sends `none`; efforts low/high/max; 300s idle timeout |
-| `glm45` | Separate reasoning stream; off maps to low; efforts low/high/max, default max |
-| `kimi_k2` | Separate reasoning stream; Kimi markup healing and Moonshot tool schema; 300s idle timeout |
-| `minimax_m2_append_think` | Thinking is inline in `content`; no reasoning field or switch |
-| absent | Non-reasoning model; no effort fields |
+Generated by GPT-6.3 Astra
 
-An unknown parser fails discovery. OpenBroker can wait up to 20 minutes for response
-headers, so the provider uses that first-event budget for every model.
-
-## Strict request compatibility
-
-OpenBroker's documentation describes a standard OpenAI chat-completions API, but its
-served MiniMax route additionally rejects assistant and tool content that is not a
-non-empty array of non-empty `{name,type,text}` objects. The extension retains a small,
-provider-scoped `streamSimple` wrapper: immediately before OMP sends a request, it
-normalizes only assistant and tool content into that strict form, and only for MiniMax
-requests — other models keep standard OpenAI content shapes. Empty content
-becomes a `[empty]` placeholder (whitespace is rejected too), names are always
-non-empty, and tool-call fields are preserved.
-
-The wrapper delegates all streaming, function calling, reasoning, and response handling
-to OMP's built-in `openai-completions` handler. Output caps are omitted because the
-chain does not publish a served output ceiling.
+</div>
