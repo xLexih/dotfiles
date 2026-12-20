@@ -8,12 +8,13 @@ Add an entry when you patch around upstream; delete it with the workaround.
 - **Where:** `overlays/nix-direnv.nix`
 - **Why:** nix-direnv 3.2.0 touches `.direnv/flake-profile-*` on every load.
   The glob also hits the watched `.rc`, so shells in the same project reload
-  each other at every prompt (upstream issues #786, #810).
+  each other at every prompt ([#786](https://github.com/nix-community/nix-direnv/issues/786),
+  [#810](https://github.com/nix-community/nix-direnv/issues/810)).
 - **Cost:** `nh clean` can collect the dev shell roots. `programs.nh.clean` is
   off, so nothing collects them today.
-- **Remove when:** nixpkgs ships a nix-direnv release with upstream PR #790
-  (the first release after 3.2.0). The overlay then fails to build or does
-  nothing; delete it and this entry.
+- **Remove when:** nixpkgs ships [nix-direnv #790](https://github.com/nix-community/nix-direnv/pull/790).
+  The patch fails if the version changes or it no longer finds exactly two
+  refresh calls. Check the new source before removing the overlay and this entry.
 
 ## direnv bash hook override
 
