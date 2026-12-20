@@ -9,29 +9,60 @@ specific:
 generated (dotfiles.files)  ->  global/home  ->  hosts/<host>/home  ->  users/<user>/home
 ```
 
-- Text files (`.conf`, `.lua`, `.css`, `.ini`, shell files, ...) are
-  concatenated. The global `hyprland.lua` defines `mainMod`, the host layer
-  adds monitors, the user layer adds autostart and binds.
-- `.json` files are merged key by key: a more specific layer only needs the
-  keys it changes (nested objects merge too, lists are replaced). A host could
-  ship `hosts/laptop/home/.config/VSCodium/User/settings.json` containing just
-  `{"window.zoomLevel": 1}`.
-- `.jsonc`, `.yaml`, `.yml`, `.toml`, `.qml`, `qmldir` and `.svg` can't be
-  combined, so the most specific layer wins.
-- Images and fonts are copied unchanged.
+- Text files (`.conf`, `.lua`, `.css`, `.ini`, shell files, ...) concatenate.
+  Each nonempty part ends with a newline. The global `hyprland.lua` defines
+  `mainMod`, the host adds monitors, and the user adds autostart and binds.
+- For `.json`, two objects merge recursively. Otherwise the higher layer wins,
+  even at the top level. For example, a host can set just `{"window.zoomLevel": 1}`
+  in `.config/VSCodium/User/settings.json`, but must supply the whole array to
+  replace `cmake-tools-kits.json`. A single JSON file keeps its formatting.
+- For `.jsonc`, `.yaml`, `.yml`, `.toml`, `.qml`, `qmldir` and `.svg`, the
+  highest layer replaces the others.
+- Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.ico`) and fonts (`.ttf`,
+  `.otf`, `.woff`, `.woff2`) come from the highest layer, byte for byte.
 
-Files are copied rather than symlinked, so programs can write to them. Every
-rebuild resets them to what the repo says; files that support comments get a
-first line saying so. Port changes you want to keep back into the repo.
+Hjem installs these files as writable copies (mode `0644`). Each rebuild
+resets them. Formats with a known comment syntax get a warning at the top
+when the file comes from a `home/` directory.
 
 Modules can generate files too (`dotfiles.files`, e.g. Hyprland's portal
 config). Those are the lowest layer, so a `home/` file at the same path
 appends to them or replaces them. Theme files (kitty colors, GTK CSS, ...)
 are not dotfiles: the `theme` command owns them, see [themes.md](themes.md).
 
+## Check local edits before a rebuild
+
+```sh
+dotfiles status
+dotfiles diff
+dotfiles diff .config/kitty/kitty.conf
+dotfiles explain .config/hypr/hyprland.lua
+```
+
+`status` groups changes, missing files and unexpected file types. `diff` shows
+edits from the installed version to the current copy, with mode changes and
+binary differences reported separately. `explain` shows the expected store
+file, mode, strategy and sources from lowest to highest priority. Paths are
+relative to `$HOME` or absolute beneath it. None of these commands writes files.
+
+The baseline is the **active generation**, not your current checkout. The
+manifest at `/etc/dotfiles/<user>.json` records the resolved sources for
+enabled copies in `hjem.users.<user>.files`, including direct Hjem copies.
+Only explicit permissions are checked. Unmanaged files and Hjem symlinks are
+outside the report. Port edits you want to keep to the appropriate source
+before switching generations.
+
+For VSCodium, comparison ignores JSON formatting, `workbench.colorTheme`,
+`editor.semanticHighlighting.enabled` and the colors and TextMate scopes
+set by the theme. Personal color keys and other token rules still count.
+
+`status` and `diff` exit with `0` for a match, `1` for differences, or `2`
+for errors such as an unknown path or unreadable file.
+
 ## Placeholders
 
-Layered files can use `{{name}}`, filled in at build time:
+Text files in `home/` can use `{{name}}`, filled in at build time. A module's
+`dotfiles.files` text is already generated and is not substituted:
 
 | Placeholder | Value |
 | --- | --- |

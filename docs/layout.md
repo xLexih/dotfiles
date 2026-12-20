@@ -21,6 +21,11 @@ A host turns modules on in `hosts/<host>/default.nix`
 the same for things that follow the person rather than the machine, such as
 `modules.software.gaming.enable` in `users/lex/default.nix`.
 
+`modules.services.otrust` selects the client user and an external config file.
+The root daemon skips startup if the file is absent. After provisioning
+`~/.config/otrust/client.rhai`, start it with `sudo systemctl start otrust`.
+Only trusted users should be able to change that file.
+
 ## Packages
 
 | Need | Where |
@@ -30,10 +35,40 @@ the same for things that follow the person rather than the machine, such as
 | A tweak to a nixpkgs package (wrapper, patch, override) | `overlays/<name>.nix`, a plain `final: prev:` overlay picked up automatically |
 | A package that doesn't exist in nixpkgs | `pkgs/<name>/package.nix`, a `callPackage` function exposed as `pkgs.<name>` |
 
-Packages in `pkgs/` are also flake outputs, so `nix build .#hid-send` works.
-Every directory in `pkgs/omp-extensions/` is an Oh My Pi extension; its
-`package.json` supplies name and version, and `users/lex/omp.nix` installs and
-enables all of them.
+`lib/packages.nix` loads the same package definitions for the host overlay
+and standalone outputs such as `nix build .#hid-send`. Declare source inputs
+as function arguments only in the packages that use them.
+
+`pkgs/omp-extensions/` contains one directory per extension with a
+`package.json`, plus shared provider code in `shared/`. `users/lex/omp.nix`
+installs the extensions after a switch. `just check-provider moyuu` runs the
+packaged tests for one provider.
+
+### OMP provider changes
+
+Remove Surplus, GLM and old free-provider selections from your own model
+roles in `~/.config/omp/agent/config.yml`. A switch does not edit that file.
+Run `omp models refresh` after changing a key, group or access limits. OMP 19
+caches discovery by provider, not by key.
+
+| Provider | Setup |
+| --- | --- |
+| `gemini-free` | `/login gemini-free` or `GEMINI_FREE_API_KEY`. Check the project's billing tier in AI Studio first. A paid project can incur charges. |
+| `moyuu` | `/login moyuu` or `MOYUU_API_KEY`. Use `/usage` for quota and `/moyuu-usage` for token details. |
+| `openbroker` | `/login openbroker` or `OPENBROKER_API_KEY`. Account balances use GNK. |
+| `tokenrouter` | `/login tokenrouter` or `TOKENROUTER_API_KEY`. Public default-group prices can differ from your bill. |
+| `cline-api` | Paid only. Set `CLINE_ENABLE_PAID=1` before starting OMP, then `/login cline-api` or use `CLINE_API_KEY`. |
+| `opencode-console` | Paid only. Use `/login opencode-console`. The old Zen credentials are not reused. |
+
+## Verification
+
+`just check` checks the flake, including both hosts, packages, the project
+template, file layering and shell behavior. `just check-host laptop` checks
+host evaluation and module checks. `just check-shell laptop` checks the
+deployed Lua and QML along with desktop behavior. Use `just build desktop`
+to build that host with `nh` without activating it.
+
+Nix excludes new files from a Git flake until Git tracks them.
 
 ## Templates
 

@@ -1,12 +1,3 @@
-# Layered home files.
-#
-# Every file under global/home, hosts/<host>/home and users/<user>/home is
-# copied into that user's $HOME at the same relative path. Generated files from
-# `dotfiles.files` (from modules) sit below those layers. Layers are combined
-# from the least to the most specific: text is concatenated, `.json` objects are
-# merged recursively (lists are replaced), and formats that can't be combined
-# take the most specific layer only. The copies are writable and get reset on
-# the next rebuild.
 {
   config,
   host,
@@ -18,111 +9,70 @@
 }: let
   cfg = config.dotfiles;
 
-  # Merged recursively; a more specific layer overrides individual keys.
-  mergeSuffixes = [".json"];
-  # The most specific layer replaces the others.
-  # qmldir files have no extension (asset/qmldir).
-  replaceSuffixes = [".jsonc" ".qml" "/qmldir" ".svg" ".toml" ".yaml" ".yml"];
-  # Copied as-is: no placeholders, no header.
-  binarySuffixes = [".png" ".jpg" ".jpeg" ".webp" ".gif" ".ico" ".ttf" ".otf" ".woff2"];
-
-  commentStyles = [
-    {
-      open = "# ";
-      close = "";
-      suffixes = [".conf" ".ini" ".toml" ".yaml" ".yml" ".sh" ".bash" ".py" ".nix" "bashrc" "direnvrc" "git/config"];
-    }
-    {
-      open = "// ";
-      close = "";
-      suffixes = [".jsonc" ".js" ".ts" ".qml"];
-    }
-    {
-      open = "/* ";
-      close = " */";
-      suffixes = [".css" ".scss" ".qss"];
-    }
-    {
-      open = "-- ";
-      close = "";
-      suffixes = [".lua"];
-    }
-  ];
-
-  hasSuffixIn = suffixes: path: lib.any (suffix: lib.hasSuffix suffix path) suffixes;
-
-  header = path: let
-    style = lib.findFirst (style: hasSuffixIn style.suffixes path) null commentStyles;
+  layerRead = directory: let
+    root = ../. + "/${directory}";
   in
-    lib.optionalString (style != null)
-    "${style.open}Changes to this file are temporary, they get lost upon a NixOS rebuild${style.close}\n";
+    lib.optionalAttrs (builtins.pathExists root) (lib.listToAttrs (map (source: let
+      path = lib.removePrefix "${toString root}/" (toString source);
+    in
+      lib.nameValuePair path {
+        inherit source;
+        text = builtins.readFile source;
+        origin = "${directory}/${path}";
+      }) (lib.filesystem.listFilesRecursive root)));
 
-  # {{name}} reads `dotfiles.vars`; {{pkgs.attr.path}} is a package store path.
-  resolve = path: name:
-    if lib.hasPrefix "pkgs." name
-    then toString (lib.getAttrFromPath (lib.splitString "." (lib.removePrefix "pkgs." name)) pkgs)
-    else cfg.vars.${name} or (throw "dotfiles: unknown placeholder {{${name}}} in ${path}");
+  global = layerRead "global/home";
+  machine = layerRead "hosts/${host}/home";
+  rendered = lib.genAttrs users (user:
+    import ../lib/dotfiles.nix {
+      inherit lib pkgs;
+      inherit (cfg) files vars;
+      layers = [global machine (layerRead "users/${user}/home")];
+    });
 
-  render = path: text:
-    lib.concatMapStrings (part:
-      if lib.isList part
-      then resolve path (lib.head part)
-      else part)
-    (builtins.split "[{][{]([A-Za-z_][A-Za-z0-9_.-]*)[}][}]" text);
-
-  withNewline = text:
-    if text == "" || lib.hasSuffix "\n" text
-    then text
-    else text + "\n";
-
-  layerDirs = user: [
-    ../global/home
-    ../hosts/${host}/home
-    ../users/${user}/home
-  ];
-
-  filesIn = dir:
-    lib.optionals (builtins.pathExists dir)
-    (map (file: lib.removePrefix "${toString dir}/" (toString file)) (lib.filesystem.listFilesRecursive dir));
-
-  mkFile = user: path: let
-    layers = lib.filter builtins.pathExists (map (dir: dir + "/${path}") (layerDirs user));
-    texts = lib.optional (cfg.files ? ${path}) cfg.files.${path} ++ map (file: render path (builtins.readFile file)) layers;
-    # Key order is lost when layers are merged, so a single layer is kept verbatim.
-    mergeJSON = hasSuffixIn mergeSuffixes path && lib.length texts > 1;
-    # fromJSON rejects store-path context, so it is dropped for parsing and
-    # re-attached to the result to keep referenced packages in the closure.
-    mergedJSON =
-      builtins.appendContext
-      (builtins.toJSON (lib.foldl' lib.recursiveUpdate {} (map (text: builtins.fromJSON (builtins.unsafeDiscardStringContext text)) texts)))
-      (builtins.getContext (lib.concatStrings texts));
-  in
-    {type = "copy";}
+  copy = path: file:
+    {
+      type = "copy";
+      permissions = "644";
+    }
     // (
-      if hasSuffixIn binarySuffixes path
-      then {source = lib.last layers;}
-      else if mergeJSON
+      if file ? json
       then {
-        permissions = "644";
         source = pkgs.runCommand (baseNameOf path) {
-          nativeBuildInputs = [pkgs.jq];
-          json = mergedJSON;
+          inherit (file) json;
           passAsFile = ["json"];
-        } ''jq . "$jsonPath" > $out'';
+        } ''${lib.getExe pkgs.jq} . "$jsonPath" > "$out"'';
       }
-      else {
-        permissions = "644";
-        text =
-          lib.optionalString (layers != []) (header path)
-          + (
-            if hasSuffixIn replaceSuffixes path
-            then lib.last texts
-            else lib.concatMapStrings withNewline texts
-          );
-      }
+      else if file ? source
+      then {inherit (file) source;}
+      else {inherit (file) text;}
     );
 
-  paths = user: lib.unique (lib.attrNames cfg.files ++ lib.concatMap filesIn (layerDirs user));
+  manifest = user: files: let
+    home = config.hjem.users.${user};
+    copies = lib.filterAttrs (_: file: file.enable && file.type == "copy") home.files;
+    theme = config.modules.theme;
+    vscode = theme.metadata.vscode theme.themes.${theme.default};
+  in
+    lib.mapAttrs' (name: file: let
+      path = lib.removePrefix "${home.directory}/" file.target;
+      details =
+        files.${
+          name
+        } or {
+          strategy = "copy";
+          contributors = [''hjem.users.${user}.files."${name}"''];
+        };
+    in
+      lib.nameValuePair path ({
+          inherit (details) strategy contributors;
+          inherit (file) source permissions;
+        }
+        // lib.optionalAttrs (path == ".config/VSCodium/User/settings.json") {
+          colors = lib.attrNames vscode.colors;
+          scopes = map (rule: rule.scope) vscode.tokenColors;
+        }))
+    copies;
 in {
   options.dotfiles = {
     vars = lib.mkOption {
@@ -143,8 +93,17 @@ in {
       flake = "${inputs.self}";
     };
 
-    hjem.users = lib.genAttrs users (user: {
-      files = lib.genAttrs (paths user) (mkFile user);
-    });
+    hjem.users =
+      lib.mapAttrs (_: files: {
+        files = lib.mapAttrs copy files;
+        packages = [pkgs.dotfiles];
+      })
+      rendered;
+
+    environment.etc = lib.mapAttrs' (user: files:
+      lib.nameValuePair "dotfiles/${user}.json" {
+        text = builtins.toJSON (manifest user files);
+      })
+    rendered;
   };
 }
