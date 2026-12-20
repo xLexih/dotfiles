@@ -1,18 +1,3 @@
-# Battery and power profiles for this machine (i9-14900HX, yt6801 ethernet at
-# 3a:00.0, Uniwill chassis; no working charge limit, see docs/power.md).
-#
-# TLP applies one of three profiles, switchable from the bar's battery icon:
-#   performance  (manual)      no limits, performance EPP
-#   balanced     (plugged in)  turbo, balance_performance EPP, 240 Hz
-#   power-saver  (unplugged)   no turbo, power EPP, iGPU capped, 60 Hz,
-#                              no blur/shadows/animations
-# Turbo is what costs energy on battery: a fixed CPU job took 2.7x the energy
-# with turbo, while idle and light load barely change between profiles.
-# Plugging in or unplugging always selects the profile for the new power
-# source. Refresh rate and effects are set by the Hyprland session (see
-# modules/desktop/hyprland.nix); the rest is TLP and the hook below. TLP is
-# the only place for ASPM, audio power save, writeback and Wi-Fi power save:
-# it rewrites those on every profile change.
 {
   config,
   lib,
@@ -21,25 +6,28 @@
 }: let
   ethernet = "0000:3a:00.0";
 
-  # Runs at boot and whenever TLP applies a profile (it rewrites
-  # /run/tlp/last_pwr).
   profileHook = pkgs.writeShellApplication {
     name = "power-profile-hook";
-    runtimeInputs = [pkgs.coreutils pkgs.iproute2 config.systemd.package];
+    runtimeInputs = [pkgs.iproute2 config.systemd.package];
     text = ''
-      ac=$(cat /sys/class/power_supply/AC0/online 2>/dev/null || echo 1)
-
-      if [ "$ac" = 1 ]; then
-        echo ${ethernet} > /sys/bus/pci/drivers/yt6801/bind 2>/dev/null || true
-        # In the background: it takes about 2 s to come up.
-        systemctl start --no-block nvidia-powerd.service || true
-      else
-        # Unbound, the NIC can reach D3cold. Dynamic Boost (more GPU power
-        # under load; measured 115 -> 120 W) only applies on AC anyway.
-        ip link set enp58s0 down 2>/dev/null || true
-        echo ${ethernet} > /sys/bus/pci/drivers/yt6801/unbind 2>/dev/null || true
-        systemctl stop nvidia-powerd.service || true
-      fi
+      driver=/sys/bus/pci/drivers/yt6801
+      read -r online < /sys/class/power_supply/AC0/online
+      case "$online" in
+        1)
+          systemctl start --no-block nvidia-powerd.service
+          if [[ ! -e $driver/${ethernet} ]]; then
+            echo ${ethernet} > "$driver/bind"
+          fi
+          ;;
+        0)
+          systemctl stop nvidia-powerd.service
+          if [[ -e $driver/${ethernet} ]]; then
+            ip link set enp58s0 down
+            echo ${ethernet} > "$driver/unbind"
+          fi
+          ;;
+        *) echo "Unexpected AC0 state: $online" >&2; exit 1 ;;
+      esac
     '';
   };
 in {
@@ -130,8 +118,6 @@ in {
       SOUND_POWER_SAVE_ON_AC = 10;
       SOUND_POWER_SAVE_ON_BAT = 10;
       SOUND_POWER_SAVE_CONTROLLER = "Y";
-      # Seconds of writes that can be lost on a crash (sets the dirty
-      # writeback and expire sysctls); longer lets the disk sleep.
       MAX_LOST_WORK_SECS_ON_AC = 15;
       MAX_LOST_WORK_SECS_ON_BAT = 60;
       USB_AUTOSUSPEND = 1;
@@ -145,11 +131,13 @@ in {
   };
 
   systemd.paths.power-profile-hook = {
-    description = "Apply ethernet and Dynamic Boost settings for the TLP profile";
+    description = "Watch TLP power source changes";
     wantedBy = ["multi-user.target"];
     pathConfig.PathChanged = "/run/tlp/last_pwr";
   };
   systemd.services.power-profile-hook = {
+    description = "Set Ethernet and NVIDIA Dynamic Boost for the power source";
+    wantedBy = ["tlp.service"];
     after = ["tlp.service"];
     serviceConfig = {
       Type = "oneshot";
@@ -157,7 +145,7 @@ in {
     };
   };
 
-  # Started by the hook on AC instead of holding up boot (it took 2.3 s).
+  # Dynamic Boost is only available on AC.
   systemd.services.nvidia-powerd.wantedBy = lib.mkForce [];
 
   boot.kernel.sysctl."kernel.watchdog" = 0;

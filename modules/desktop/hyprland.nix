@@ -35,50 +35,33 @@
     '';
   };
 
-  # Follows the system power profile: internal panels drop to their lowest
-  # rate on power-saver, which also turns off blur, shadows and animations.
-  # Leaving power-saver restores the fastest rate and reloads the config.
   powerProfileSession = pkgs.writeShellApplication {
     name = "power-profile-session";
-    runtimeInputs = [config.programs.hyprland.package pkgs.glib pkgs.gnused pkgs.jq];
+    runtimeInputs = [config.programs.hyprland.package pkgs.glib];
     text = ''
-      dest=(--system --dest org.freedesktop.UPower.PowerProfiles --object-path /org/freedesktop/UPower/PowerProfiles)
+      export LC_ALL=C
+      interface=org.freedesktop.UPower.PowerProfiles
+      target=(--system --dest "$interface" --object-path /org/freedesktop/UPower/PowerProfiles)
 
-      profile() {
-        gdbus call "''${dest[@]}" --method org.freedesktop.DBus.Properties.Get \
-          org.freedesktop.UPower.PowerProfiles ActiveProfile | sed -E "s/.*'(.*)'.*/\1/"
-      }
-
-      # $1: "max" for the fastest mode, "min" for the slowest.
-      panels() {
-        hyprctl monitors -j | jq -r --arg pick "$1" '
-          .[] | select(.name | startswith("eDP")) | . as $m
-          | [.availableModes[] | capture("^(?<w>[0-9]+)x(?<h>[0-9]+)@(?<r>[0-9.]+)Hz$")
-             | select((.w | tonumber) == $m.width and (.h | tonumber) == $m.height) | .r | tonumber] as $rates
-          | (if $pick == "max" then ($rates | max) else ($rates | min) end) as $rate
-          | select((($rate - .refreshRate) | fabs) > 0.5)
-          | "hl.monitor({ output = \(.name | @json), mode = \("\(.width)x\(.height)@\($rate)" | @json), position = \("\(.x)x\(.y)" | @json), scale = \(.scale) })"' |
-          while read -r monitor; do hyprctl eval "$monitor" >/dev/null; done
-      }
-
-      last=performance # the config's own settings
-      apply() {
-        current=$(profile) || return 0
-        [ "$current" = "$last" ] && return 0
-        [ "$last" = power-saver ] && hyprctl reload >/dev/null
-        case "$current" in
-          performance | balanced) panels max ;;
-          power-saver)
-            hyprctl eval 'hl.config({ decoration = { blur = { enabled = false }, shadow = { enabled = false } }, animations = { enabled = false } })' >/dev/null
-            panels min
-            ;;
+      profile_apply() {
+        local profile
+        profile=$(gdbus call "''${target[@]}" --method org.freedesktop.DBus.Properties.Get "$interface" ActiveProfile)
+        case "$profile" in
+          *"'power-saver'"*) hyprctl eval 'powerSaverSet(true)' ;;
+          *"'balanced'"* | *"'performance'"*) hyprctl eval 'powerSaverSet(false)' ;;
+          *) echo "Unknown power profile: $profile" >&2; exit 1 ;;
         esac
-        last=$current
       }
 
-      apply
-      gdbus monitor "''${dest[@]}" | while read -r line; do
-        case "$line" in *ActiveProfile*) apply ;; esac
+      if [[ $1 == apply ]]; then
+        profile_apply
+        exit 0
+      fi
+
+      gdbus monitor "''${target[@]}" | while read -r line; do
+        case "$line" in
+          "The name $interface is owned by "* | *ActiveProfile*) profile_apply ;;
+        esac
       done
     '';
   };
@@ -155,7 +138,10 @@ in {
       # doing nothing.
       swayosd = sessionService "Volume and brightness OSD" "${pkgs.swayosd}/bin/swayosd-server --style %h/.config/swayosd/style.css" // {startLimitIntervalSec = 0;};
       hyprsunset = sessionService "Blue-light filter" (lib.getExe pkgs.hyprsunset);
-      power-profile-session = sessionService "Display settings for the power profile" (lib.getExe powerProfileSession);
+      power-profile-session =
+        lib.recursiveUpdate
+        (sessionService "Display settings for the power profile" "${lib.getExe powerProfileSession} watch")
+        {serviceConfig.ExecReload = "${lib.getExe powerProfileSession} apply";};
       # The password dialog for privileged actions in GUI apps (mounting
       # disks, virt-manager, fwupd).
       hyprpolkitagent = sessionService "Polkit authentication agent" "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent" // {startLimitIntervalSec = 0;};

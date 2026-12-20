@@ -77,6 +77,32 @@ hl.config({
     xwayland = { use_nearest_neighbor = true, force_zero_scaling = true },
 })
 
+function powerSaverSet(enabled)
+    hl.config({
+        decoration = { blur = { enabled = not enabled }, shadow = { enabled = not enabled } },
+        animations = { enabled = not enabled },
+    })
+    local choose = enabled and math.min or math.max
+    for _, panel in ipairs(hl.get_monitors()) do
+        if panel.name:match("^eDP") then
+            local rate
+            for _, mode in ipairs(panel.available_modes) do
+                if mode.width == panel.width and mode.height == panel.height then
+                    rate = rate and choose(rate, mode.refresh_rate) or mode.refresh_rate
+                end
+            end
+            if rate then
+                hl.monitor({ output = panel.name, mode = ("%dx%d@%.3f"):format(panel.width, panel.height, rate) })
+            end
+        end
+    end
+end
+
+hl.on("config.reloaded", function()
+    if #hl.get_monitors() == 0 then return end
+    hl.exec_cmd("systemctl --user try-reload-or-restart power-profile-session.service")
+end)
+
 local curves = {
     { "easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } } },
     { "easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 } } } },
@@ -258,9 +284,9 @@ local mediaBinds = {
 for _, mediaBind in ipairs(mediaBinds) do hl.bind(mediaBind[1], hl.dsp.exec_cmd(mediaBind[2]), mediaBind[3]) end
 
 bind("N", hl.dsp.exec_cmd("night-light"))
--- Quickshell center (see docs/desktop.md): open it, or toggle do not disturb.
 bind("B", hl.dsp.exec_cmd("qs ipc call center toggle"))
 bind("SHIFT + B", hl.dsp.exec_cmd("qs ipc call center dnd toggle"))
+bind("CTRL + B", hl.dsp.exec_cmd("qs --no-duplicate"), { description = "System: Start Quickshell if stopped" })
 -- Keybind sheet: Fn + ? on the laptop (its Fn sends keycode 248, see
 -- hosts/laptop/power.nix), Super + ? on keyboards without that Fn.
 hl.bind("SHIFT + code:248 + slash", hl.dsp.exec_cmd("qs ipc call keybinds toggle"))

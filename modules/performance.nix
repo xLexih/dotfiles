@@ -90,7 +90,7 @@ in {
       # gigabytes at once.
       "vm.dirty_bytes" = 268435456;
       "vm.dirty_background_bytes" = 67108864;
-      "vm.dirty_writeback_centisecs" = lib.mkDefault 1500;
+      "vm.dirty_writeback_centisecs" = lib.mkIf (!config.services.tlp.enable) (lib.mkDefault 1500);
       "kernel.nmi_watchdog" = 0;
       "net.core.netdev_max_backlog" = 4096;
       "net.core.default_qdisc" = "fq_codel";

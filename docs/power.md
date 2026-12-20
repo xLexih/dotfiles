@@ -13,9 +13,35 @@ unplugging selects power-saver; performance is a manual choice:
 | balanced | turbo, balance_performance EPP | 240 Hz, blur, shadows, animations |
 | power-saver | no turbo, power EPP, iGPU capped at 900 MHz | 60 Hz, no blur, shadows or animations |
 
-On battery the ethernet controller is unbound and NVIDIA Dynamic Boost is
-stopped. The refresh rate and effects come from a user service in
-`modules/desktop/hyprland.nix`, so they apply to any host with a laptop panel.
+With turbo on, a fixed CPU workload used 2.7 times as much energy on this
+laptop. Idle and light loads showed little difference between profiles.
+
+`power-profile-hook.service` runs after TLP at boot. Its path unit watches
+`/run/tlp/last_pwr` for later changes. The hook checks the physical AC input,
+not the selected profile: it binds Ethernet and starts NVIDIA Dynamic Boost
+on AC, then unbinds Ethernet and stops Dynamic Boost on battery. Selecting
+performance on battery does not turn either back on. Unbinding lets the NIC
+reach D3cold. On AC, Dynamic Boost raised measured GPU power from 115 to 120 W.
+
+TLP alone sets the laptop's writeback and expiry timers: 15 seconds in
+performance, 60 seconds in balanced and power-saver. On hosts without TLP,
+`modules/performance.nix` sets the writeback interval to 15 seconds.
+
+`power-profile-session.service` follows the active profile over D-Bus. At
+login, on profile changes and after a Hyprland config reload, it applies the
+effects and picks the lowest or highest refresh rate at the internal panel's
+current resolution. External displays keep their configured modes.
+
+To check a cold boot on either power source, inspect
+`journalctl -b -u power-profile-hook.service`,
+`systemctl is-active nvidia-powerd.service` and the `driver` link under
+`/sys/bus/pci/devices/0000:3a:00.0/`. The link should exist only on AC.
+`sysctl vm.dirty_writeback_centisecs vm.dirty_expire_centisecs` should show
+1500 in performance or 6000 in the other two profiles. In power-saver, run
+`hyprctl reload`, then check `hyprctl monitors` and
+`hyprctl getoption animations.enabled` for 60 Hz and disabled animations.
+
+## Laptop graphics and sleep
 
 The laptop's NVIDIA GPU stays powered off unless something asks for it
 (`modules.hardware.graphics.nvidia.hybrid.offloadOnly`): desktop programs
