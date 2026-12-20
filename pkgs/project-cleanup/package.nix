@@ -1,21 +1,21 @@
-# `project-cleanup`: runs a direnv project's cleanup command once no process
-# has its working directory inside it. See modules/services/project-cleanup.nix.
 {
   bash,
   coreutils,
   direnv,
-  findutils,
-  jq,
   libnotify,
+  nix-direnv,
+  python3,
   systemd,
-  util-linux,
   writeShellApplication,
-  # Tolerated extra scope from the pkgs/ callPackage wrappers (source inputs
-  # other packages build from, e.g. reach-mcp-src).
-  ...
-}:
-writeShellApplication {
-  name = "project-cleanup";
-  runtimeInputs = [bash coreutils direnv findutils jq libnotify systemd util-linux];
-  text = builtins.readFile ./project-cleanup.sh;
-}
+}: let
+  direnvrc = ../../global/home/.config/direnv/direnvrc;
+in
+  writeShellApplication {
+    name = "project-cleanup";
+    runtimeInputs = [bash coreutils direnv libnotify systemd];
+    text = ''exec ${python3}/bin/python3 -EsB ${./src}/main.py "$@"'';
+    derivationArgs.postCheck = ''
+      export PATH="$out/bin:${direnv}/bin:${bash}/bin:$PATH"
+      ${python3}/bin/python3 -EsB ${./test.py} ${direnvrc} ${nix-direnv}
+    '';
+  }

@@ -1,13 +1,18 @@
 source "{{pkgs.nix-direnv}}/share/nix-direnv/direnvrc"
 
-# cleanup_on_idle <delay> <command>: run <command> in this project once no
-# process has had its working directory inside it for <delay> (30m, 2h, 1d).
-# `project-cleanup status` lists registered projects.
+if [[ -n ${PROJECT_CLEANUP_RUNNING-} ]]; then
+  export PROJECT_CLEANUP=''
+fi
+
 cleanup_on_idle() {
-  if [ "$#" -ne 2 ]; then
+  if [[ $# -ne 2 || -z ${2-} ]]; then
     log_error "usage: cleanup_on_idle <delay> <command>"
     return 1
   fi
-  "{{pkgs.project-cleanup}}/bin/project-cleanup" register "$PWD" "$1" || return 0
-  export PROJECT_CLEANUP="$2"
+  if [[ -n ${PROJECT_CLEANUP_RUNNING-} ]]; then
+    [[ $PWD -ef $PROJECT_CLEANUP_RUNNING ]] || return 0
+    export PROJECT_CLEANUP="$2"
+  else
+    "{{pkgs.project-cleanup}}/bin/project-cleanup" register "$PWD" "$1"
+  fi
 }
