@@ -47,7 +47,7 @@ gpu() {
 
 eval "$(direnv hook bash)"
 
-# Keep direnv's partial diff on Ctrl-C (upstream #1665, docs/debt.md).
+# WORKAROUND(direnv-bash-sigint): docs/workarounds.md
 _direnv_hook() {
     local previous_exit_status=$? previous_sigint_trap vars gray=$'\e[90m' rgb= muted background i
     [ -f "$HOME/.config/theme/palette.sh" ] && . "$HOME/.config/theme/palette.sh"

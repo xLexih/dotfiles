@@ -32,7 +32,8 @@ docs/                one file per topic
 
 ```bash
 just                 # list workflows (or enter nix develop first)
-just check           # nix flake check
+just check           # nix flake check, including docs
+just check-docs      # README index and workaround markers
 just diff laptop     # build and compare with the running system
 nh os switch .       # activate on this host
 ```
@@ -45,13 +46,15 @@ Start a project with `git init && nix flake init`, then `direnv allow` and
 
 ## Docs
 
-- [Layout](docs/layout.md): hosts, users, modules, where a package goes, templates
+- [Architecture](docs/architecture.md): hosts, users, packages, templates and design decisions
 - [Dotfiles](docs/dotfiles.md): home layers, merge rules, placeholders
 - [Themes](docs/themes.md): named and dynamic themes, switching, targets
 - [Desktop](docs/desktop.md): bar and keybinds
 - [Power](docs/power.md): power profiles, NVIDIA, suspend, laptop charging
 - [Project cleanup](docs/project-cleanup.md): idle cleanup for direnv projects
-- [Debt](docs/debt.md): workarounds to remove once upstream fixes land
+- [OMP](docs/omp.md): wrapper, agent instructions, settings and providers
+- [Style guide](docs/style.md): code, comments, recipes and README format
+- [Workarounds](docs/workarounds.md): temporary fixes and when to remove them
 
 <div align="right">
 

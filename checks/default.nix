@@ -22,6 +22,12 @@ in
       touch $out
     '';
 
+    docs = pkgs.runCommand "docs" {} ''
+      cd ${self}
+      ${pkgs.python3}/bin/python3 ${./docs.py}
+      touch $out
+    '';
+
     dotfile-layers = import ./dotfiles.nix {inherit lib pkgs;};
 
     git-sign-behavior =

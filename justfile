@@ -23,6 +23,10 @@ switch:
 check:
     nix flake check
 
+# Check the README index and workaround markers
+check-docs:
+    nix build --no-link "{{checks}}.docs"
+
 check-host machine=host:
     nix build --no-link "{{checks}}.eval-$1" "{{checks}}.system-$1"
 
