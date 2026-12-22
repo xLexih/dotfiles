@@ -61,6 +61,8 @@ Each entry records when a choice was made or first documented and why.
 - 2026-12-13: Keep explicit `$HOME` exceptions for tools that do not support XDG paths.
 - 2026-12-20: Share package discovery so the host overlay and standalone builds use the same definitions.
 - 2026-12-20: Keep the OpenCode Zen free-tier fetch patch and drop the paid OpenCode Console provider. OMP's built-in `opencode-zen` provider does not send the OpenCode client identity.
+- 2026-12-21: Install Tern as `pkgs/stencil-tern` from Stencil's signed release binary, beside kitty. Tern turns off self-update and desktop integration in the Nix store, so a version bump updates it. Its session daemon starts when Tern opens; keep **Start at login** off, because that autostart entry would point to an old store path.
+- 2026-12-21: Give Tern's Disassembler the nixpkgs Ghidra through `GHIDRA_INSTALL_DIR`, with JDK 25 as the default Java (`programs.java`, sets `JAVA_HOME`) and Python 3.13 beside 3.14 for the PyGhidra venv. IDA Free has no idalib and Binary Ninja Free has no headless use, so Tern cannot use them. Tern's auto-provisioned Ghidra would sit outside the flake and need Python 3.10–3.13 or `uv`.
 
 ## Constraints
 

@@ -1,6 +1,7 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
   ...
 }: let
@@ -14,6 +15,7 @@ in {
     fastfetch
     jq
     kitty
+    stencil-tern
     rmtrash
     lazygit
     nautilus
@@ -51,6 +53,9 @@ in {
     ani-cli
     git-sign
     just
+
+    # reverse engineering; also Tern's Disassembler backend
+    ghidra
 
     # kubernetes
     cilium-cli
@@ -96,7 +101,6 @@ in {
     # java
     gradle
     intellij-idea
-    jdk
     jetbrains.jdk
     jetbrains.jdk-21
     maven
@@ -107,6 +111,8 @@ in {
 
     # python
     python3
+    # python3.13 for Tern's PyGhidra venv, which needs Python 3.10–3.13
+    (lib.lowPrio python313)
     ruff
 
     # lua, shell, php: language servers and tools used by VSCodium

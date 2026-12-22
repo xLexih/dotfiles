@@ -20,6 +20,15 @@
 
   fonts.packages = [pkgs.corefonts];
 
+  # The default JDK, with JAVA_HOME; Tern's Ghidra backend needs JDK 25+.
+  programs.java = {
+    enable = true;
+    package = pkgs.jdk25;
+  };
+
+  # Tern's Disassembler uses this Ghidra instead of downloading its own.
+  environment.sessionVariables.GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
+
   modules.software = {
     docker = {
       enable = true;
