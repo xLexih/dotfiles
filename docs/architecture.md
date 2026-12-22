@@ -63,6 +63,7 @@ Each entry records when a choice was made or first documented and why.
 - 2026-12-20: Keep the OpenCode Zen free-tier fetch patch and drop the paid OpenCode Console provider. OMP's built-in `opencode-zen` provider does not send the OpenCode client identity.
 - 2026-12-21: Install Tern as `pkgs/stencil-tern` from Stencil's signed release binary, beside kitty. Tern turns off self-update and desktop integration in the Nix store, so a version bump updates it. Its session daemon starts when Tern opens; keep **Start at login** off, because that autostart entry would point to an old store path.
 - 2026-12-21: Give Tern's Disassembler the nixpkgs Ghidra through `GHIDRA_INSTALL_DIR`, with JDK 25 as the default Java (`programs.java`, sets `JAVA_HOME`) and Python 3.13 beside 3.14 for the PyGhidra venv. IDA Free has no idalib and Binary Ninja Free has no headless use, so Tern cannot use them. Tern's auto-provisioned Ghidra would sit outside the flake and need Python 3.10–3.13 or `uv`.
+- 2026-12-22: Pin Blockbench plugins in `pkgs/blockbench-plugins` and load them with a small patch in `overlays/blockbench.nix`. Blockbench keeps its plugin list in localStorage, so files on disk do not install a plugin. To add a store plugin, add its ID to `store` and update the hash. Disable a pinned plugin in the app instead of uninstalling it, because it returns at the next start.
 
 ## Constraints
 
@@ -128,6 +129,6 @@ the template: they are smaller than GitHub's archives and not rate limited.
 
 <div align="right">
 
-Updated by GPT-6.3 Astra
+Updated by GPT-6.3 Astra, Claude Opus 5.5 and Claude Opus 5.6
 
 </div>

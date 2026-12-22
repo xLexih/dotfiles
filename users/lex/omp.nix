@@ -55,6 +55,11 @@ in {
           text = builtins.toJSON {
             "$schema" = "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json";
             mcpServers = {
+              # Served by the Blockbench plugin while the app is open.
+              blockbench = {
+                type = "http";
+                url = "http://localhost:${toString pkgs.blockbench-plugins.mcpPort}/bb-mcp";
+              };
               # Credentials (SEARXNG_URL, BRAVE_API_KEY, ...) come from the
               # inherited environment. Listing them in `env` would pass the
               # bare names as literal values whenever they are unset.

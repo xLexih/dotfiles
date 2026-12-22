@@ -29,6 +29,8 @@ in {
     nix-tree
 
     # desktop apps
+    aseprite
+    blockbench-custom
     gimp
     inkscape
     krita-custom

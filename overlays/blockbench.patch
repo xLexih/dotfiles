@@ -1,0 +1,57 @@
+diff --git a/js/plugin_loader.ts b/js/plugin_loader.ts
+index 7b688b3..14e33a8 100644
+--- a/js/plugin_loader.ts
++++ b/js/plugin_loader.ts
+@@ -7,7 +7,7 @@ import { sort_collator } from "./misc";
+ import { separateThousands } from "./util/math_util";
+ import { getDateDisplay } from "./util/util";
+ import { Filesystem } from "./file_system";
+-import { app, fs, getPluginPermissions, getPluginScopedRequire, https, revokePluginPermissions } from "./native_apis";
++import { app, fs, getPluginPermissions, getPluginScopedRequire, https, process, revokePluginPermissions } from "./native_apis";
+ import { Panels } from "./interface/panels";
+ import VersionUtil from './util/version_util'
+ import { ModelLoader } from "./io/model_loader";
+@@ -1185,6 +1185,30 @@ $.getJSON('https://blckbn.ch/api/stats/plugins?weeks=2', data => {
+ 	}
+ })
+ 
++/**
++ * Sync the installed list with BLOCKBENCH_PLUGIN_DIR, which holds <id>/<id>.js per plugin
++ */
++function registerManagedPlugins(): string[] {
++	const directory = isApp && process.env.BLOCKBENCH_PLUGIN_DIR;
++	if (!directory) return [];
++	const ids = fs.readdirSync(directory);
++	for (let entry of Plugins.installed.slice()) {
++		if (entry.path?.startsWith('/nix/store/') && !ids.includes(entry.id)) {
++			Plugins.installed.remove(entry);
++		}
++	}
++	for (let id of ids) {
++		let entry = Plugins.installed.find(p => p.id == id);
++		if (!entry) {
++			entry = {id} as PluginInstallation;
++			Plugins.installed.push(entry);
++		}
++		entry.source = 'file';
++		entry.path = PathModule.join(directory, id, id + '.js');
++	}
++	return ids;
++}
++
+ export async function loadInstalledPlugins() {
+ 	if (Plugins.loading_promise) {
+ 		await Plugins.loading_promise;
+@@ -1193,9 +1217,12 @@ export async function loadInstalledPlugins() {
+ 	const online_access = Plugins.json instanceof Object && navigator.onLine;
+ 	const allow_updates = settings.automatic_plugin_updates.value;
+ 
++	const managed_plugins = registerManagedPlugins();
++
+ 	// Setup offers from store
+ 	if (online_access) {
+ 		for (let id in Plugins.json) {
++			if (managed_plugins.includes(id)) continue;
+ 			new Plugin(id, Plugins.json[id]);
+ 		}
+ 		Plugins.sort();
