@@ -12,7 +12,7 @@ setup:
   chmod +x script/check script/private script/hook/*
   script/private setup
 
-# run the project checks: format, shell scripts, leftover files, workarounds. the pre-commit hook runs them too
+# run the project checks: format, shell scripts, leftover files, comment blocks, workarounds. the pre-commit hook runs them too
 [group('check')]
 check:
   script/check

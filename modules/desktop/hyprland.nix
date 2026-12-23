@@ -13,9 +13,12 @@
     partOf = ["graphical-session.target"];
     after = ["graphical-session.target"];
     wantedBy = ["hyprland-session.target"];
+    # Theme switches and Hyprland crashes restart these more than 5 times in 10 s.
+    startLimitIntervalSec = 0;
     serviceConfig = {
       ExecStart = command;
       Restart = "on-failure";
+      RestartSec = 1;
       Slice = "session.slice";
     };
   };
@@ -132,11 +135,7 @@ in {
     systemd.user.services = {
       # Restores the last wallpaper by itself; `theme wallpaper <image>` sets one.
       awww = sessionService "Wallpaper" "${pkgs.awww}/bin/awww-daemon";
-      # Every theme switch restarts swayosd and the polkit agent to reload
-      # their style. Cycling themes quickly hit systemd's start limit (5 starts
-      # in 10 s), which left the OSD dead and the volume and brightness keys
-      # doing nothing.
-      swayosd = sessionService "Volume and brightness OSD" "${pkgs.swayosd}/bin/swayosd-server --style %h/.config/swayosd/style.css" // {startLimitIntervalSec = 0;};
+      swayosd = sessionService "Volume and brightness OSD" "${pkgs.swayosd}/bin/swayosd-server --style %h/.config/swayosd/style.css";
       hyprsunset = sessionService "Blue-light filter" (lib.getExe pkgs.hyprsunset);
       power-profile-session =
         lib.recursiveUpdate
@@ -144,7 +143,16 @@ in {
         {serviceConfig.ExecReload = "${lib.getExe powerProfileSession} apply";};
       # The password dialog for privileged actions in GUI apps (mounting
       # disks, virt-manager, fwupd).
-      hyprpolkitagent = sessionService "Polkit authentication agent" "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent" // {startLimitIntervalSec = 0;};
+      hyprpolkitagent = sessionService "Polkit authentication agent" "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent";
+      # Exits with 0 when Hyprland crashes; without it no app can capture the screen.
+      xdg-desktop-portal-hyprland = {
+        enableDefaultPath = false;
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          Restart = "always";
+          RestartSec = 1;
+        };
+      };
       session-shutdown = {
         description = "Stop the graphical session before shutdown";
         wantedBy = ["hyprland-session.target"];

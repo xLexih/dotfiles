@@ -11,16 +11,18 @@ Add a section for each language when the project starts to use it.
 
 ## Comments
 
-Comments go stale. Make the code clear instead: exact names, small functions, plain control flow.
+The code is the main documentation. Exact names, small functions and plain control flow explain it. Most files need no comments.
 
-- Do not add a comment, except for one of these reasons:
-  - It marks a workaround. Use the marker from `docs/workarounds.md`.
-  - It gives search tools a term that the code does not contain, for example an error code or an upstream issue ID.
-  - It states a reason that the code cannot show, and the code is wrong or unsafe without that reason.
-  - A tool shows it to users, for example a recipe comment that `just --list` prints.
-- Keep each comment to one short line. Say why, never what.
-- Do not leave old code in comments.
+- Write a comment only when all three are true:
+  - It makes information easier to grep: it holds a term that the code does not, for example an error code, an upstream issue ID or the name of a spec.
+  - The code cannot show it, even with better names or a simpler structure.
+  - It fits in a few words on one line.
+- If one is false, leave the comment out. Put a longer reason under Decisions in `docs/architecture.md`.
+- Never narrate code, add section banners, describe your change, mention the task or keep old code in comments.
+- The same rules apply to docstrings, tests and config files.
+- Lines that a tool needs are not comments: linter directives, license headers, `just` recipe descriptions and markers from `docs/workarounds.md`.
 - When you change code, update or delete the comments on it.
+- `just check` fails on two comment lines in a row. It also reads heredocs and multi-line strings.
 
 ## Naming
 
@@ -30,7 +32,7 @@ Comments go stale. Make the code clear instead: exact names, small functions, pl
 ## Bash
 
 - Start each bash script with `#!/usr/bin/env bash` and `set -Eeuo pipefail`.
-- Under the shebang, give the purpose and usage of the script in as few comment lines as possible.
+- Under the shebang, give the purpose and usage of the script in one comment line.
 
 ## Nix
 

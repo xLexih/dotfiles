@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the private-file hooks in a disposable clone. Run from templates/project.
+# Exercise the private-file hooks and the comment check in a disposable clone. Run from templates/project.
 set -Eeuo pipefail
 
 sandbox=$(mktemp -d)
@@ -144,3 +144,19 @@ rm ".encrypted/$name.age"
 script/hook/post-merge
 [[ ! -e $name ]] || fail 'complete scan failed to propagate copy deletion'
 just private-status | grep -F 'all private files in sync'
+
+scanner=$PWD/script/comment-check.awk
+mkdir "$sandbox/comments"
+cd "$sandbox/comments"
+printf '# one\n# two\n' >block.py
+printf '/**\n * Adds.\n */\n' >doc.ts
+printf '#x = 1\n#y = 2\n' >old-code.py
+printf '# one\n# two\n' >.env.example
+printf '#a {}\n#b {}\n' >id.css
+printf '#include <a.h>\n#include <b.h>\n' >include.c
+printf '// Copyright X\n// SPDX-License-Identifier: MIT\n' >license.go
+printf '#!/usr/bin/env bash\n# purpose\n# shellcheck disable=SC2034\nX=1\n' >script
+printf 'a\n// b\n// c\n' >update.nix
+expected=$'block.py:1: 2 comment lines\ndoc.ts:1: 3 comment lines\nold-code.py:1: 2 comment lines'
+actual=$(awk -f "$scanner" .env.example ./*)
+[[ ${actual//.\//} == "$expected" ]] || fail "comment check reported: $actual"

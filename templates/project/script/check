@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check: format, shellcheck, leftover files, TODO comments, workaround markers.
+# check: format, shellcheck, leftover files, TODO comments, comment blocks, workaround markers.
 set -Eeuo pipefail
 
 [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command "$0" "$@"
@@ -8,7 +8,7 @@ cd -- "$(git rev-parse --show-toplevel)"
 FAILED=0
 fail() { printf 'check: %s\n' "$*" >&2; FAILED=1; }
 files_list() { git ls-files --cached --others --exclude-standard -- "$@"; }
-code_grep() { git grep --untracked -I "$@" -- . ':!*.md' ':!script/check'; }
+code_grep() { git grep --untracked -I "$@" -- . ':!*.md' ':!*.lock' ':!.encrypted' ':!script/check'; }
 
 format_check() {
   nix fmt -- --check --quiet . || fail "format: run nix fmt"
@@ -35,6 +35,15 @@ todo_check() {
   fi
 }
 
+comment_check() {
+  local -a files=()
+  local blocks
+  mapfile -d '' -t files < <(code_grep -lz '')
+  ((${#files[@]})) || return 0
+  blocks=$(awk -f script/comment-check.awk "${files[@]/#/./}")
+  [ -z "$blocks" ] || fail "comment blocks, keep one short line or delete them, see docs/style.md:"$'\n'"$blocks"
+}
+
 workaround_check() {
   local markers entries missing orphans
   markers=$(code_grep -hoE 'WORKAROUND\([A-Za-z0-9_-]+\)' | sed -E 's/WORKAROUND\((.*)\)/\1/' | sort -u || true)
@@ -49,5 +58,6 @@ format_check
 shell_check
 leftover_check
 todo_check
+comment_check
 workaround_check
 exit "$FAILED"

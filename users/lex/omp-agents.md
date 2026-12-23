@@ -28,7 +28,7 @@
 - Simplicity first: fewest moving parts, direct over clever.
 - Refactor existing components (props/params) before writing new ones. One responsibility per module.
 - Name commands, functions, scripts and variables noun-verb: object first, action second (`docker image build`). Keep the bare verb where no object exists (`deploy`, `setup`).
-- Self-documenting code. Comments only for non-obvious intent, workarounds, or tradeoffs, never narration of what the code plainly does.
+- The code is the main documentation. Comments are rare: write one only when it makes information easier to grep, the code cannot show it, and it fits in a few words. All three must be true. Tool directives and workaround markers are exempt. The same rule applies to docstrings, tests and config files.
 - New or substantially modified files target roughly 250-300 lines; split by responsibility, not line count, and don't fragment cohesive logic to hit the range.
 - Compact, inlined configuration (CSS, config files) over scattered declarations, following existing syntax.
 
