@@ -60,6 +60,12 @@ in {
                 type = "http";
                 url = "http://localhost:${toString pkgs.blockbench-plugins.mcpPort}/bb-mcp";
               };
+              # `!` makes OMP run the command, so the token stays out of the store.
+              otrust = {
+                type = "http";
+                url = "https://otrust.lexih.dev/mcp";
+                headers.Authorization = "!sed 's/^/Bearer /' \"$HOME/.config/otrust/mcp-token\"";
+              };
               # Credentials (SEARXNG_URL, BRAVE_API_KEY, ...) come from the
               # inherited environment. Listing them in `env` would pass the
               # bare names as literal values whenever they are unset.

@@ -13,9 +13,13 @@ owns the `omp` wrapper that Hjem installs for `lex`. See
   that order. Their keys override the same keys in `config.yml`.
 - Edit agent instructions in `users/lex/omp-agents.md`. On a switch, Hjem
   copies it to `~/.config/omp/agent/AGENTS.md`. It also writes `mcp.json` in
-  that directory for Reach, which inherits credentials from the environment,
-  and for Blockbench. The Blockbench server runs only while the app is open.
-  If you open it after OMP, run `/mcp reconnect blockbench`.
+  that directory for these servers:
+  - Reach inherits credentials from the environment.
+  - Blockbench runs only while the app is open. If you open it after OMP, run
+    `/mcp reconnect blockbench`.
+  - oTrust reads its API token from `~/.config/otrust/mcp-token`. Keep only
+    the token in that file, with mode 600. After you change it, run
+    `/mcp reconnect otrust`.
 
 Both Pi and OMP read `PI_CODING_AGENT_DIR`. Only the Pi wrapper in
 `overlays/pi-coding-agent.nix` should set it. The OMP wrapper unsets it and
